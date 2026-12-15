@@ -142,28 +142,188 @@ function nearestEnemy(state, x, y) {
   return best;
 }
 
+function makeShot(body, skill, ang, x, y, dmgMul) {
+  const speed = skill.speed || 420;
+  const life = skill.life || (skill.explode ? 1.9 : skill.mine ? 2.6 : 1.45);
+  return {
+    x,
+    y,
+    vx: Math.cos(ang) * speed,
+    vy: Math.sin(ang) * speed,
+    head: ang,
+    r: skill.size || 5,
+    dmg: attackScale(body) * skill.dmg * dmgMul,
+    life,
+    life0: life,
+    pierce: !!skill.pierce,
+    homing: skill.homing || 0,
+    explode: skill.explode || 0,
+    bounce: skill.bounce || 0,
+    spiral: skill.spiral || 0,
+    wave: skill.wave || 0,
+    waveT: 0,
+    boomerang: skill.boomerang ? 1 : 0,
+    split: skill.split || 0,
+    chain: skill.chain || 0,
+    slow: skill.slow || 0,
+    mine: skill.mine ? 1 : 0,
+    planted: false,
+    mineAcc: 0,
+    owner: body.id,
+    color: body.color,
+    hit: new Set(),
+  };
+}
+
 function spawnShots(state, body, skill, aim) {
   const pellets = skill.pellets || 1;
-  const base = attackScale(body) * skill.dmg;
+  const angles = [];
   for (let i = 0; i < pellets; i++) {
     let ang = aim;
     if (skill.ring) ang = (i / pellets) * Math.PI * 2;
     else if (pellets > 1) ang += (i - (pellets - 1) / 2) * (skill.spread / Math.max(1, pellets - 1));
-    state.shots.push({
-      x: body.x,
-      y: body.y,
-      vx: Math.cos(ang) * skill.speed,
-      vy: Math.sin(ang) * skill.speed,
-      r: skill.size || 5,
-      dmg: base,
-      life: skill.explode ? 1.9 : 1.45,
-      pierce: !!skill.pierce,
-      homing: skill.homing || 0,
-      explode: skill.explode || 0,
-      owner: body.id,
-      color: body.color,
-      hit: new Set(),
-    });
+    angles.push(ang);
+  }
+  if (skill.back) angles.push(aim + Math.PI);
+  for (const ang of angles) state.shots.push(makeShot(body, skill, ang, body.x, body.y, 1));
+}
+
+function coolFire(state, body, skill, aim, step) {
+  if (!body.input.fire) {
+    if (body.fireCd > 0) body.fireCd -= step;
+    return;
+  }
+  body.fireCd -= step;
+  if (body.fireCd <= 0) {
+    spawnShots(state, body, skill, aim);
+    body.fireCd = skill.cd / rateMul(body);
+  }
+}
+
+function stepShot(state, shot, step) {
+  if (shot.mine && !shot.planted && Math.hypot(shot.x, shot.y) >= ARENA.r + 6) {
+    shot.planted = true;
+    shot.vx = 0;
+    shot.vy = 0;
+    shot.life = 2.3;
+  }
+  if (shot.planted) {
+    shot.mineAcc += step;
+    if (shot.mineAcc >= 0.42) {
+      shot.mineAcc = 0;
+      for (const e of state.enemies) {
+        if (e.hp <= 0) continue;
+        const ep = enemyPos(e);
+        if (Math.hypot(ep.x - shot.x, ep.y - shot.y) <= 40 + e.hitR) hurtEnemy(state, e, shot.dmg * 0.45, shot.owner);
+      }
+    }
+    return;
+  }
+  if (shot.homing) {
+    const e = nearestEnemy(state, shot.x, shot.y);
+    if (e) {
+      const ep = enemyPos(e);
+      const desired = Math.atan2(ep.y - shot.y, ep.x - shot.x);
+      const current = Math.atan2(shot.vy, shot.vx);
+      let diff = desired - current;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxTurn = shot.homing * step;
+      const next = current + Math.max(-maxTurn, Math.min(maxTurn, diff));
+      const sp = Math.hypot(shot.vx, shot.vy);
+      shot.vx = Math.cos(next) * sp;
+      shot.vy = Math.sin(next) * sp;
+      shot.head = next;
+    }
+  }
+  if (shot.spiral) {
+    const a = Math.atan2(shot.vy, shot.vx) + shot.spiral * step;
+    const sp = Math.hypot(shot.vx, shot.vy);
+    shot.vx = Math.cos(a) * sp;
+    shot.vy = Math.sin(a) * sp;
+  }
+  if (shot.wave) {
+    shot.waveT += step * 7;
+    const sp = Math.hypot(shot.vx, shot.vy);
+    const a = shot.head + Math.sin(shot.waveT) * shot.wave;
+    shot.vx = Math.cos(a) * sp;
+    shot.vy = Math.sin(a) * sp;
+  }
+  shot.x += shot.vx * step;
+  shot.y += shot.vy * step;
+  const rad = Math.hypot(shot.x, shot.y) || 1;
+  if (shot.bounce > 0 && rad > ARENA.r + 36) {
+    const nx = shot.x / rad;
+    const ny = shot.y / rad;
+    const dot = shot.vx * nx + shot.vy * ny;
+    if (dot > 0) {
+      shot.vx -= 2 * dot * nx;
+      shot.vy -= 2 * dot * ny;
+      shot.head = Math.atan2(shot.vy, shot.vx);
+      shot.bounce -= 1;
+      const pull = ARENA.r + 24;
+      shot.x = nx * pull;
+      shot.y = ny * pull;
+    }
+  }
+  if (shot.boomerang && shot.life < shot.life0 * 0.46) {
+    shot.boomerang = 0;
+    shot.vx *= -1;
+    shot.vy *= -1;
+    shot.head = Math.atan2(shot.vy, shot.vx);
+    shot.hit = new Set();
+  }
+}
+
+function onShotHit(state, shot, enemy) {
+  if (shot.slow) enemy.slowUntil = state.t + shot.slow;
+  if (shot.chain) {
+    let near = null;
+    let best = 220;
+    const ep = enemyPos(enemy);
+    for (const other of state.enemies) {
+      if (other === enemy || other.hp <= 0) continue;
+      const op = enemyPos(other);
+      const d = Math.hypot(op.x - ep.x, op.y - ep.y);
+      if (d < best) {
+        best = d;
+        near = other;
+      }
+    }
+    if (near) hurtEnemy(state, near, shot.dmg * shot.chain, shot.owner);
+  }
+  if (shot.split) {
+    const tangent = Math.atan2(shot.vy, shot.vx) + Math.PI / 2;
+    for (const ang of [tangent, tangent + Math.PI]) {
+      state.shots.push({
+        x: shot.x,
+        y: shot.y,
+        vx: Math.cos(ang) * 340,
+        vy: Math.sin(ang) * 340,
+        head: ang,
+        r: 4,
+        dmg: shot.dmg * shot.split,
+        life: 0.42,
+        life0: 0.42,
+        pierce: false,
+        homing: 0,
+        explode: 0,
+        bounce: 0,
+        spiral: 0,
+        wave: 0,
+        waveT: 0,
+        boomerang: 0,
+        split: 0,
+        chain: 0,
+        slow: 0,
+        mine: 0,
+        planted: false,
+        mineAcc: 0,
+        owner: shot.owner,
+        color: shot.color,
+        hit: new Set([enemy.id]),
+      });
+    }
   }
 }
 
@@ -438,20 +598,29 @@ export function createCombat({ players, spec, seed, trap }) {
             }
           }
         }
-      } else if (p.input.fire) {
-        p.fireCd -= step;
-        if (p.fireCd <= 0) {
-          spawnShots(state, p, skill, aim);
-          p.fireCd = skill.cd / rateMul(p);
+      } else if (skill.type === "ward") {
+        if (p.input.fire) {
+          state.lasers.push({ x: p.x, y: p.y, a: aim, color: p.color, w: 34, len: 108 });
+          for (const b of state.bullets) {
+            const dx = b.x - p.x;
+            const dy = b.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 118 || dist < 1) continue;
+            let diff = Math.atan2(dy, dx) - aim;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 0.4) b.life = 0;
+          }
         }
-      } else if (p.fireCd > 0) {
-        p.fireCd -= step;
+        coolFire(state, p, skill, aim, step);
+      } else {
+        coolFire(state, p, skill, aim, step);
       }
     }
 
     for (const e of state.enemies) {
       if (e.hp <= 0) continue;
-      e.ang += e.orbit * step;
+      e.ang += e.orbit * step * (e.slowUntil > state.t ? 0.38 : 1);
       if (e.phases) {
         const ratio = e.hp / e.maxHp;
         let idx = e.phases.length - 1;
@@ -488,24 +657,7 @@ export function createCombat({ players, spec, seed, trap }) {
     state.bullets = state.bullets.filter((b) => b.life > 0 && Math.hypot(b.x, b.y) < ARENA.r + 200);
 
     for (const shot of state.shots) {
-      if (shot.homing) {
-        const e = nearestEnemy(state, shot.x, shot.y);
-        if (e) {
-          const ep = enemyPos(e);
-          const desired = Math.atan2(ep.y - shot.y, ep.x - shot.x);
-          const current = Math.atan2(shot.vy, shot.vx);
-          let diff = desired - current;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = shot.homing * step;
-          const next = current + Math.max(-maxTurn, Math.min(maxTurn, diff));
-          const sp = Math.hypot(shot.vx, shot.vy);
-          shot.vx = Math.cos(next) * sp;
-          shot.vy = Math.sin(next) * sp;
-        }
-      }
-      shot.x += shot.vx * step;
-      shot.y += shot.vy * step;
+      stepShot(state, shot, step);
       shot.life -= step;
     }
 
@@ -542,6 +694,7 @@ export function createCombat({ players, spec, seed, trap }) {
             break;
           }
           hurtEnemy(state, e, shot.dmg, shot.owner);
+          onShotHit(state, shot, e);
           shot.hit.add(e.id);
           if (!shot.pierce) {
             consumed = true;
