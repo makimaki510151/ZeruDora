@@ -51,6 +51,7 @@ const S = {
   ghost: null,
   phaseKey: "",
   lootIndex: 0,
+  lootLock: false,
   personal: null,
   ending: false,
   paused: false,
@@ -181,6 +182,7 @@ function onEnterPhase() {
   if (S.phaseKey === key) return;
   S.phaseKey = key;
   S.lootIndex = 0;
+  S.lootLock = false;
   S.personal = null;
   S.ending = false;
   S.paused = false;
@@ -236,6 +238,7 @@ function showPhase() {
 }
 
 function paint() {
+  if (S.screen !== "hub") S.dropAsk = null;
   if (S.screen !== "combat") stopLoop();
   const html = VIEWS[S.screen]?.() || "";
   app.innerHTML = html;
@@ -595,7 +598,7 @@ function commitChoice(index) {
 function openNode(node) {
   if (node.type === "battle" || node.type === "elite") beginCombat(node.fight, node.chests);
   else if (node.type === "box1" || node.type === "box2" || node.type === "box3") beginLoot(node.label, node.chests, false);
-  else if (node.type === "event") beginStory(node.event);
+  else if (node.type === "event" || node.type === "spring") beginStory(node.event);
   else if (node.type === "mystery") openMystery(node.mystery);
 }
 
@@ -698,6 +701,7 @@ function applyStoryEffects() {
   if (S.hostFx === key) return;
   S.hostFx = key;
   if (kind === "spring") healAll(0.45);
+  if (kind === "fountain") healAll(0.7);
   if (kind === "purify") {
     S.run.trap = null;
     healAll(0.2);
@@ -935,6 +939,7 @@ function onNet(ev) {
     syncPartyGear();
     if (ev.type === "join" && amHost() && S.run) publish();
     if (S.screen === "lobby" || S.screen === "hub" || S.screen === "map" || S.screen === "bosses") paint();
+    else if (S.screen === "loot" && S.lootLock) paint();
     hostMaybeAdvance();
   } else if (ev.type === "leave") {
     refreshHost();
@@ -1036,10 +1041,11 @@ function takeItem(item, mode) {
 function currentChestItem() {
   const chest = S.run?.loot?.chests?.[S.lootIndex];
   if (!chest) return null;
-  return chestItem(S.run.seed, `${S.run.nonce}:${S.lootIndex}`, selfId(), chest.tier);
+  return chestItem(S.run.seed, `${S.run.nonce}:${S.lootIndex}`, chest.tier);
 }
 
-function nextLoot() {
+function finishCurrentLoot() {
+  if (S.lootLock) return;
   const chests = S.run?.loot?.chests || [];
   if (S.lootIndex < chests.length - 1) {
     S.lootIndex += 1;
@@ -1047,12 +1053,17 @@ function nextLoot() {
     paint();
     return;
   }
+  if (S.net) {
+    S.lootLock = true;
+    paint();
+  }
   acknowledge();
 }
 
+
 const VIEWS = {
   title() {
-    return `<section class="sheet title-sheet">
+    return `<section class="sheet center-sheet title-sheet">
       <p class="kicker">円の内で生き、円の外を撃て</p>
       <h1>ZeruDora</h1>
       <p class="lead">分かれ道を読み、装備を重ね、弾幕の環を潜る。ひとりでも、四人まででも。</p>
@@ -1071,10 +1082,11 @@ const VIEWS = {
     </section>`;
   },
   help() {
-    return `<section class="sheet narrow">
-      <h2>遊び方</h2>
-      <ul class="help">
-        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、イベント、謎。種類は入る前に見える。</li>
+    return `<section class="sheet">
+      <header class="sheet-head"><h2>遊び方</h2></header>
+      <div class="sheet-scroll"><ul class="help">
+        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、癒しの泉、イベント、謎。種類は入る前に見える。泉は最大体力の七割を戻す。</li>
+        <li>自分の体力は、自分の姿を見れば分かる。体の満ち方と、周りの環が残りの体力。</li>
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
         <li>操作は WASD か矢印で移動、マウスで照準、Q と E でも照準を回せる。クリックかスペースで射撃。触れる画面は左で移動、右で照準して撃つ。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
@@ -1082,9 +1094,9 @@ const VIEWS = {
         <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>
         <li>階層は5つ。4階層を抜けると、5階層は宝箱だけの宝物庫で、踏破になる。倒れるとその階層の入口に戻る。装備は残る。</li>
         <li>深層の影は別枠の強敵だ。事前の情報はない。ダンジョンで耐性を揃えてから挑むもの。</li>
-        <li>マルチは投票で進路を決める。宝箱の中身は各自のもの。倒れた仲間に寄ると助け起こせる。</li>
-      </ul>
-      <button class="primary" type="button" data-act="back-title">戻る</button>
+        <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に寄ると助け起こせる。</li>
+      </ul></div>
+      <div class="sheet-actions"><button class="primary" type="button" data-act="back-title">戻る</button></div>
     </section>`;
   },
   lobby() {
@@ -1092,7 +1104,7 @@ const VIEWS = {
     const cards = members
       .map((m) => `<li><i style="background:${esc(m.color)}"></i>${esc(m.name)}${m.host ? " ・ 部屋主" : ""}${m.ready ? " ・ 準備" : ""}</li>`)
       .join("");
-    return `<section class="sheet">
+    return `<section class="sheet center-sheet">
       <p class="kicker">部屋</p>
       <h2 class="code">${esc(S.roomCode || "····")}</h2>
       <p class="lead">${S.banner || (amHost() ? "このコードを渡す。最大4人。" : "部屋主の開始を待っている。")}</p>
@@ -1120,55 +1132,62 @@ const VIEWS = {
         </div>
       </header>
       ${S.net ? `<ul class="roster compact">${members.map((m) => `<li><i style="background:${esc(m.color)}"></i>${esc(m.name)}${m.host ? " ・ 主" : ""}${m.ready ? " ・ 準備" : ""}</li>`).join("")}</ul>` : ""}
-      <div class="hub-grid">
-        <div>
+      <div class="hub-body">
+        <section class="panel">
           <h3>装備</h3>
-          <ul class="gear-list">
-            ${GEAR_ORDER.map((slot) => gearRow(slot)).join("")}
-          </ul>
-        </div>
-        <div>
-          <ul class="stats">
-            <li>攻撃力 <b>${stats.atk}</b><small>基礎8 / 腕の上昇×4</small></li>
-            <li>体力 <b>${stats.maxHp}</b><small>基礎100 + 体</small></li>
-            <li>移動速度 <b>${movePercent(stats.spd)}%</b><small>足の上昇×12%</small></li>
-            <li>攻撃 <b>${esc(skillInfo(stats.skill).name)}</b><small>${esc(skillInfo(stats.skill).blurb)}</small></li>
-          </ul>
-          <ul class="resists">
-            ${DEBUFFS.map((d) => `<li style="--c:${d.color}"><span>${d.name}</span><div class="track"><div style="width:${stats.res[d.id]}%"></div></div><em>${stats.res[d.id]}%</em></li>`).join("")}
-          </ul>
-          <p class="fine">踏破 ${S.profile.clears} 回。耐性は100%で頭打ち。</p>
-        </div>
+          <div class="panel-scroll"><ul class="gear-list">${GEAR_ORDER.map((slot) => gearRow(slot)).join("")}</ul></div>
+        </section>
+        <section class="panel">
+          <h3>ステータス</h3>
+          <div class="panel-scroll">
+            <ul class="stats">
+              <li>攻撃力 <b>${stats.atk}</b><small>基礎8 / 腕の上昇×4</small></li>
+              <li>体力 <b>${stats.maxHp}</b><small>基礎100 + 体</small></li>
+              <li>移動速度 <b>${movePercent(stats.spd)}%</b><small>足の上昇×12%</small></li>
+              <li>攻撃 <b>${esc(skillInfo(stats.skill).name)}</b><small>${esc(skillInfo(stats.skill).blurb)}</small></li>
+            </ul>
+            <ul class="resists">
+              ${DEBUFFS.map((d) => `<li style="--c:${d.color}"><span>${d.name}</span><div class="track"><div style="width:${stats.res[d.id]}%"></div></div><em>${stats.res[d.id]}%</em></li>`).join("")}
+            </ul>
+            <p class="fine">踏破 ${S.profile.clears} 回。耐性は100%で頭打ち。</p>
+          </div>
+        </section>
+        <section class="panel stash-panel">
+          <h3>持ち物 ${S.profile.stash.length}/16</h3>
+          <div class="panel-scroll">
+            <ul class="stash-list">${S.profile.stash.map((item, i) => stashRow(item, i)).join("") || `<li class="empty-row"><p class="muted">まだない。宝箱から入る。</p></li>`}</ul>
+            <p class="fine">深層の影に説明書きはない。ダンジョンで耐性を積んでから挑む。</p>
+          </div>
+        </section>
       </div>
-      <h3>持ち物 ${S.profile.stash.length}/16</h3>
-      <ul class="stash-list">
-        ${S.profile.stash.map((item, i) => stashRow(item, i)).join("") || `<li class="empty-row"><p class="muted">まだない。宝箱から入る。</p></li>`}
-      </ul>
-      <p class="fine">深層の影に説明書きはない。ダンジョンで耐性を積んでからでないと、話にならない。</p>
     </section>`;
   },
   bosses() {
     return `<section class="sheet">
-      <p class="kicker">別枠</p>
-      <h2>深層の影</h2>
-      <p class="lead">何を撃ってきて、どの変調を載せるかは書いていない。当たって、倒れて、装備を変えて、また来る。</p>
-      <div class="boss-list">
+      <header class="sheet-head">
+        <p class="kicker">別枠</p>
+        <h2>深層の影</h2>
+        <p class="lead">何を撃ってきて、どの変調を載せるかは書いていない。当たって、倒れて、装備を変えて、また来る。</p>
+      </header>
+      <div class="sheet-scroll boss-list">
         ${BOSSES.map((b) => `<article><h3>${esc(b.name)}</h3><p>${S.profile.bosses[b.id] ? `討伐 ${S.profile.bosses[b.id]}` : "記録なし"}</p>${amHost() ? `<button class="primary" type="button" data-act="fight-boss" data-id="${b.id}">挑む</button>` : `<p class="fine">部屋主が挑む。</p>`}</article>`).join("")}
       </div>
-      <button type="button" data-act="to-hub">拠点へ</button>
+      <div class="sheet-actions"><button type="button" data-act="to-hub">拠点へ</button></div>
     </section>`;
   },
   codex() {
-    return `<section class="sheet narrow">
-      <h2>体験録</h2>
-      <p class="lead">受けた変調だけ、ここに残る。</p>
-      <div class="codex">
+    return `<section class="sheet">
+      <header class="sheet-head">
+        <h2>体験録</h2>
+        <p class="lead">受けた変調だけ、ここに残る。</p>
+      </header>
+      <div class="sheet-scroll codex">
         ${DEBUFFS.map((d) => {
           const known = S.profile.codex[d.id];
           return `<article><h3 style="color:${d.color}">${known ? esc(d.name) : "？？？"}</h3><p>${known ? esc(d.text) : "まだ受けていない。"}</p></article>`;
         }).join("")}
       </div>
-      <button type="button" data-act="to-hub">戻る</button>
+      <div class="sheet-actions"><button type="button" data-act="to-hub">戻る</button></div>
     </section>`;
   },
   map() {
@@ -1200,7 +1219,7 @@ const VIEWS = {
         return `<div class="pchip"><i style="background:${esc(m.color)}"></i><b>${esc(m.name)}</b><div class="track"><div style="width:${ratio * 100}%"></div></div><em>${Math.ceil(hp)}</em></div>`;
       })
       .join("");
-    return `<section class="sheet">
+    return `<section class="sheet map-sheet">
       <header class="hub-head">
         <div><p class="kicker">${floor} / 5 階層 ・ ${esc(FLOOR_NAME[floor] || "")}</p><h2>分岐 ${step + 1} / ${steps}</h2></div>
         <div id="vote-count" class="fine">${S.net ? `投票 ${left}秒` : "進路を選ぶ"}</div>
@@ -1208,8 +1227,10 @@ const VIEWS = {
       <div class="party">${bars}</div>
       <p class="trail">${esc(trailText())}</p>
       <div class="fork">${doors}</div>
-      ${S.net && !amHost() ? `<p class="fine">票が割れたら部屋主の票が優先される。</p>` : ""}
-      ${amHost() ? `<div class="row">${S.askRetreat ? `<button class="danger" type="button" data-act="retreat">装備を持って戻る</button>` : ""}<button type="button" data-act="ask-retreat">${S.askRetreat ? "やめる" : "撤収"}</button></div>` : ""}
+      <div class="sheet-actions">
+        ${S.net && !amHost() ? `<p class="fine">票が割れたら部屋主の票が優先される。</p>` : ""}
+        ${amHost() ? `<div class="row">${S.askRetreat ? `<button class="danger" type="button" data-act="retreat">装備を持って戻る</button>` : ""}<button type="button" data-act="ask-retreat">${S.askRetreat ? "やめる" : "撤収"}</button></div>` : ""}
+      </div>
     </section>`;
   },
   combat() {
@@ -1225,15 +1246,31 @@ const VIEWS = {
     </section>`;
   },
   loot() {
-    const item = currentChestItem();
     const chests = S.run.loot?.chests || [];
-    if (!item) return `<section class="sheet"><p>空だった。</p><button type="button" data-act="ack">先へ</button></section>`;
+    const waiting = S.net ? party().filter((m) => (m.ack || 0) < (S.run.nonce || 0)) : [];
+    if (S.lootLock) {
+      return `<section class="sheet center-sheet">
+        <p class="kicker">${esc(S.run.loot?.title || "宝箱")}</p>
+        <h2>選択した</h2>
+        <p class="lead">この品の扱いは決めた。仲間が選び終えると先へ進む。</p>
+        <ul class="roster">${waiting.map((m) => `<li><i style="background:${esc(m.color)}"></i>${esc(m.name)}が選んでいる</li>`).join("") || "<li>全員が決めた。</li>"}</ul>
+      </section>`;
+    }
+    const item = currentChestItem();
+    if (!item) {
+      return `<section class="sheet center-sheet"><p>空だった。</p><div class="sheet-actions"><button class="primary" type="button" data-act="skip-loot">先へ</button></div></section>`;
+    }
     const overflow = S.profile.equip[item.slot] && S.profile.stash.length >= 16;
     return `<section class="sheet loot-sheet">
-      <p class="kicker">${esc(S.run.loot?.title || "宝箱")} ${S.lootIndex + 1} / ${chests.length}</p>
-      <h2>${esc(tierMark(item.tier))}の品</h2>
-      ${offerHtml(item)}
-      <div class="row">
+      <header class="sheet-head">
+        <div>
+          <p class="kicker">${esc(S.run.loot?.title || "宝箱")} ${S.lootIndex + 1} / ${chests.length}</p>
+          <h2>${esc(tierMark(item.tier))}の品</h2>
+        </div>
+        <p class="fine">${S.net ? "全員に同じ品。装備する・しまう・手放すは自分で決める。" : "装備する、しまう、手放すから選ぶ。"}</p>
+      </header>
+      <div class="sheet-scroll">${offerHtml(item)}</div>
+      <div class="row sheet-actions">
         <button class="primary" type="button" data-act="equip-loot">${overflow ? "装備する（今のは消える）" : "装備する"}</button>
         <button type="button" data-act="stash-loot" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button>
         <button type="button" data-act="skip-loot">手放す</button>
@@ -1243,29 +1280,33 @@ const VIEWS = {
   story() {
     const kind = S.run.story?.kind;
     const copy = storyCopy(kind);
-    let extra = "";
+    let body = "";
+    let actions = `<button class="primary" type="button" data-act="ack">先へ</button>`;
     if (kind === "grind") {
-      extra = S.personal?.done
-        ? `<p>${esc(S.personal.text)}</p><button class="primary" type="button" data-act="ack">先へ</button>`
-        : `<button class="primary" type="button" data-act="grind">磨く</button>`;
+      if (S.personal?.done) body = `<p>${esc(S.personal.text)}</p>`;
+      else actions = `<button class="primary" type="button" data-act="grind">磨く</button>`;
     } else if ((kind === "trade" || (kind === "gamble" && S.personal?.gamble === "win")) && S.personal?.item && !S.personal.taken) {
-      extra = `${offerHtml(S.personal.item)}<div class="row"><button class="primary" type="button" data-act="equip-personal">装備する</button><button type="button" data-act="stash-personal" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button><button type="button" data-act="ack">いらない</button></div>`;
+      body = offerHtml(S.personal.item);
+      actions = `<button class="primary" type="button" data-act="equip-personal">装備する</button><button type="button" data-act="stash-personal" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button><button type="button" data-act="ack">いらない</button>`;
     } else if (kind === "gamble" && S.personal?.gamble === "lose") {
-      extra = `<p>牙が当たった。体力が減っている。</p><button class="primary" type="button" data-act="ack">耐える</button>`;
-    } else {
-      extra = `<button class="primary" type="button" data-act="ack">先へ</button>`;
+      body = `<p>牙が当たった。体力が減っている。</p>`;
+      actions = `<button class="primary" type="button" data-act="ack">耐える</button>`;
     }
-    return `<section class="sheet narrow"><p class="kicker">出来事</p><h2>${esc(copy.title)}</h2><p class="lead">${esc(copy.body)}</p>${extra}</section>`;
+    return `<section class="sheet">
+      <header class="sheet-head"><p class="kicker">出来事</p><h2>${esc(copy.title)}</h2></header>
+      <div class="sheet-scroll"><p class="lead">${esc(copy.body)}</p>${body}</div>
+      <div class="row sheet-actions">${actions}</div>
+    </section>`;
   },
   wipe() {
-    return `<section class="sheet narrow">
+    return `<section class="sheet center-sheet">
       <h2>この階層で倒れた</h2>
       <p class="lead">${esc(FLOOR_NAME[S.run.floor] || "")}の入口まで戻される。体力は全快する。装備はそのまま。</p>
       ${amHost() ? `<div class="row"><button class="primary" type="button" data-act="retry">やり直す</button><button type="button" data-act="retreat">拠点へ</button></div>` : `<p>部屋主の判断を待っている。</p>`}
     </section>`;
   },
   clear() {
-    return `<section class="sheet narrow">
+    return `<section class="sheet center-sheet">
       <p class="kicker">踏破</p>
       <h2>宝物庫を抜けた</h2>
       <p class="lead">五階層の底まで届いた。持った装備は、次の探索と深層に残る。</p>
@@ -1275,7 +1316,7 @@ const VIEWS = {
   bossresult() {
     const win = S.run.phase === "bossdone";
     const boss = getBoss(S.run.bossId);
-    return `<section class="sheet narrow">
+    return `<section class="sheet center-sheet">
       <h2>${win ? "影が沈んだ" : "戻された"}</h2>
       <p class="lead">${win ? `${esc(boss?.name || "影")}は砕け、説明を残さなかった。` : "まだ、届いていない。受けた変調は体験録に残る。"}</p>
       <button class="primary" type="button" data-act="ack">拠点へ</button>
@@ -1297,6 +1338,7 @@ function storyCopy(kind) {
     const name = DEBUFF_BY_ID[S.run.story?.debuff]?.name || "変調";
     return { title: "罠だった", body: `${name}の棘が刺さった。体力が減り、次の戦闘の最初だけそれが残る。` };
   }
+  if (kind === "fountain") return { title: "癒しの泉", body: "分かれた道の先に冷たい水が湧いている。最大体力の七割が戻る。" };
   if (kind === "mheal") return { title: "隠れた泉", body: "謎の先に水があった。体力が戻る。" };
   if (kind === "mbless") return { title: "攻撃の祝福", body: "この階層のあいだ、攻撃が強くなる。" };
   return { title: "出来事", body: "" };
@@ -1331,7 +1373,10 @@ function stashRow(item, index) {
       <ul class="gear-fx">${effectItems(item)}</ul>
       ${worn ? `<p class="fine">いまの${esc(SLOT_LABEL[item.slot])}は ${esc(worn.name)}</p>` : ""}
     </div>
-    <button type="button" data-act="stash" data-i="${index}">${worn ? "入れ替える" : "装備する"}</button>
+    <div class="stash-actions">
+      <button type="button" data-act="stash" data-i="${index}">${worn ? "入れ替える" : "装備する"}</button>
+      <button class="danger" type="button" data-act="drop-stash" data-i="${index}">${S.dropAsk === index ? "消す" : "捨てる"}</button>
+    </div>
   </li>`;
 }
 
@@ -1481,6 +1526,7 @@ const ACT = {
   stash(b) {
     const index = Number(b.dataset.i);
     const item = S.profile.stash[index];
+    S.dropAsk = null;
     if (!item) return;
     const prev = S.profile.equip[item.slot];
     S.profile.equip[item.slot] = item;
@@ -1489,6 +1535,19 @@ const ACT = {
     save(S.profile);
     publishPresence();
     sfx.click();
+    paint();
+  },
+  "drop-stash"(b) {
+    const index = Number(b.dataset.i);
+    if (!S.profile.stash[index]) return;
+    if (S.dropAsk !== index) {
+      S.dropAsk = index;
+      paint();
+      return;
+    }
+    S.profile.stash.splice(index, 1);
+    S.dropAsk = null;
+    save(S.profile);
     paint();
   },
   "fight-boss"(b) {
@@ -1519,21 +1578,24 @@ const ACT = {
     acknowledge();
   },
   "equip-loot"() {
+    if (S.lootLock) return;
     const item = currentChestItem();
     if (!item) return;
     takeItem(item, "equip");
     sfx.click();
-    nextLoot();
+    finishCurrentLoot();
   },
   "stash-loot"() {
+    if (S.lootLock) return;
     const item = currentChestItem();
     if (!item) return;
     if (!takeItem(item, "stash")) return;
     sfx.click();
-    nextLoot();
+    finishCurrentLoot();
   },
   "skip-loot"() {
-    nextLoot();
+    if (S.lootLock) return;
+    finishCurrentLoot();
   },
   grind() {
     const rng = mulberry32(hashStr(`${S.run.seed}:grind:${S.run.nonce}:${selfId()}`));

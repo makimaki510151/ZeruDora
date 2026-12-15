@@ -1,6 +1,6 @@
 import { DEBUFFS, ENEMIES, BOSSES, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
-import { SLOTS, computeStats, emptyEquip, rollItem } from "../js/items.js";
+import { SLOTS, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
 import { mulberry32 } from "../js/rng.js";
 
@@ -11,6 +11,12 @@ function check(name, cond) {
     console.error("FAIL", name);
   }
 }
+
+const sharedA = chestItem(11, "3:0", 2);
+const sharedB = chestItem(11, "3:0", 2);
+const sharedC = chestItem(11, "3:1", 2);
+check("same chest for everyone", sharedA.name === sharedB.name && JSON.stringify(sharedA.effects) === JSON.stringify(sharedB.effects));
+check("chest index changes the drop", sharedA.uid !== sharedC.uid || JSON.stringify(sharedA.effects) !== JSON.stringify(sharedC.effects));
 
 const slots = new Set(SLOTS);
 for (const d of DEBUFFS) {
@@ -118,6 +124,16 @@ check("res clamps at 100", computeStats(stacked).res.poison === 100);
 check("full resist blocks", resistFactor(100) === 0);
 check("partial resist", resistFactor(75) === 0.25);
 
+let springs = 0;
+for (let s = 1; s <= 30; s++) {
+  for (const floor of generateDungeon(s).floors) {
+    for (const row of floor) {
+      for (const node of row) if (node.type === "spring") springs += 1;
+    }
+  }
+}
+check("springs show up on forks", springs > 0);
+
 const d1 = generateDungeon(42);
 const d2 = generateDungeon(42);
 check("stable dungeon", JSON.stringify(d1) === JSON.stringify(d2));
@@ -127,7 +143,8 @@ d1.floors.forEach((floor, i) => {
   for (const row of floor) {
     check("three choices", row.length === 3);
     for (const node of row) {
-      check("known type", ["battle", "elite", "box1", "box2", "box3", "event", "mystery"].includes(node.type));
+      check("known type", ["battle", "elite", "box1", "box2", "box3", "event", "mystery", "spring"].includes(node.type));
+      if (node.type === "spring") check("spring is a fountain", node.event === "fountain" && node.label === "癒しの泉" && !node.fight);
       if (node.type === "battle") check("normal chests", node.chests.length >= 1 && node.chests.length <= 2);
       if (node.type === "elite") check("elite chests", node.chests.length >= 2 && node.chests.length <= 4);
       if (node.type === "box1" || node.type === "box2" || node.type === "box3") check("one box", node.chests.length === 1);
@@ -228,6 +245,67 @@ check("full resist stops poison", poisonLoss(100) < 1);
   }
   check("own hit is marked", owners.has("me"));
   check("ally hit is marked", owners.has("ally"));
+}
+
+function skillFight(skill, seconds, inputFor, enemies) {
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, atk: 24, skill }, hp: 100 }],
+    spec: {
+      name: "的",
+      enemies: enemies || [{ name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 48, hitR: 24, guns: [] }],
+    },
+    seed: 5,
+  });
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    const p = c.state.players[0];
+    c.setInput("p", inputFor(c.state, p));
+    c.tick(1 / 60);
+  }
+  return c.state.enemies.map((e) => 5000 - e.hp);
+}
+
+const idle = skillFight("orbit", 4, () => ({ mx: 0, my: 0, aim: 0, fire: false }));
+const aimed = skillFight("orbit", 4, (state) => {
+  const pos = enemyPos(state.enemies[0]);
+  return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true };
+});
+const away = skillFight("orbit", 4, (state) => {
+  const pos = enemyPos(state.enemies[0]);
+  return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x) + Math.PI, fire: true };
+});
+check("orbit idles", idle[0] < 1);
+check("orbit needs the aim", away[0] < 1);
+check("orbit cuts what you aim at", aimed[0] > 80);
+
+const bombed = skillFight("bomb", 3, (state) => {
+  const pos = enemyPos(state.enemies[0]);
+  return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true };
+});
+check("bomb direct hits hard", bombed[0] > 120);
+
+{
+  const splash = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, atk: 24, skill: "bomb" }, hp: 100 }],
+    spec: {
+      name: "的",
+      enemies: [
+        { name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 48, hitR: 24, guns: [] },
+        { name: "隣", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 48, hitR: 24, guns: [] },
+      ],
+    },
+    seed: 5,
+  });
+  splash.state.enemies[1].ang = splash.state.enemies[0].ang + 0.42;
+  for (let i = 0; i < 180; i++) {
+    const pos = enemyPos(splash.state.enemies[0]);
+    splash.setInput("p", { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true });
+    splash.tick(1 / 60);
+  }
+  const direct = 5000 - splash.state.enemies[0].hp;
+  const near = 5000 - splash.state.enemies[1].hp;
+  check("bomb splash reaches a neighbor", near > 40);
+  check("bomb direct outdamages the splash", direct > near);
 }
 
 function bot(fightSpec, playerStats, seconds) {

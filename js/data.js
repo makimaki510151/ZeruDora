@@ -157,14 +157,14 @@ export const SKILLS = {
   bomb: {
     id: "bomb",
     name: "榴弾",
-    blurb: "着弾すると爆ぜ、周囲の敵も巻く。",
-    cd: 0.82,
-    speed: 270,
-    dmg: 1.2,
+    blurb: "敵の環で爆ぜる。照準の先は重く、近くの敵も巻く。",
+    cd: 0.64,
+    speed: 400,
+    dmg: 2.2,
     pellets: 1,
     spread: 0,
-    size: 7,
-    explode: 92,
+    size: 8,
+    explode: 118,
   },
   ring: {
     id: "ring",
@@ -181,9 +181,9 @@ export const SKILLS = {
   orbit: {
     id: "orbit",
     name: "環刃",
-    blurb: "円の外を回る刃が、通りがかった敵を切る。",
+    blurb: "撃っているあいだ、照準のそばを通る刃だけが敵を切る。",
     type: "orbit",
-    dmg: 1.75,
+    dmg: 1.6,
   },
   laser: {
     id: "laser",
