@@ -171,8 +171,11 @@ function explode(state, shot) {
   for (const e of state.enemies) {
     if (e.hp <= 0) continue;
     const p = enemyPos(e);
-    if (Math.hypot(p.x - shot.x, p.y - shot.y) <= shot.explode + e.hitR) {
-      hurtEnemy(state, e, shot.dmg, shot.owner);
+    const dist = Math.hypot(p.x - shot.x, p.y - shot.y);
+    const reach = shot.explode + e.hitR;
+    if (dist <= reach) {
+      const fall = 1 - 0.6 * (dist / reach);
+      hurtEnemy(state, e, shot.dmg * fall, shot.owner);
     }
   }
   state.booms.push({ x: shot.x, y: shot.y, r: shot.explode, age: 0 });
@@ -411,22 +414,27 @@ export function createCombat({ players, spec, seed, trap }) {
           }
         }
       } else if (skill.type === "orbit") {
-        p.orbitAng += step * 2.7;
-        const rad = ARENA.r + 40;
+        const firing = !!p.input.fire;
+        const targetR = firing ? ARENA.r + 34 : 78;
+        p.orbitRad = p.orbitRad == null ? targetR : p.orbitRad + (targetR - p.orbitRad) * Math.min(1, step * 9);
+        p.orbitAng += step * (firing ? 2.45 : 0.65);
         for (let i = 0; i < 3; i++) {
           const a = p.orbitAng + (i * Math.PI * 2) / 3;
-          const x = Math.cos(a) * rad;
-          const y = Math.sin(a) * rad;
+          const x = Math.cos(a) * p.orbitRad;
+          const y = Math.sin(a) * p.orbitRad;
           state.blades.push({ x, y, color: p.color });
+          if (!firing || p.orbitRad < ARENA.r + 8) continue;
           for (const e of state.enemies) {
             if (e.hp <= 0) continue;
             const ep = enemyPos(e);
+            let diff = Math.atan2(ep.y, ep.x) - aim;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) > 0.8) continue;
             const key = `${p.id}:${i}`;
-            if (Math.hypot(ep.x - x, ep.y - y) < e.hitR + 18) {
-              if ((e.bladeStamp[key] || 0) <= state.t) {
-                hurtEnemy(state, e, attackScale(p) * skill.dmg, p.id);
-                e.bladeStamp[key] = state.t + 0.42;
-              }
+            if (Math.hypot(ep.x - x, ep.y - y) < e.hitR + 14 && (e.bladeStamp[key] || 0) <= state.t) {
+              hurtEnemy(state, e, attackScale(p) * skill.dmg, p.id);
+              e.bladeStamp[key] = state.t + 0.48;
             }
           }
         }
@@ -517,6 +525,10 @@ export function createCombat({ players, spec, seed, trap }) {
     for (const shot of state.shots) {
       if (shot.life <= 0) {
         if (shot.explode) explode(state, shot);
+        continue;
+      }
+      if (shot.explode && Math.hypot(shot.x, shot.y) >= ARENA.r + 20) {
+        explode(state, shot);
         continue;
       }
       let consumed = false;
