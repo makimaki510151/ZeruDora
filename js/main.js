@@ -240,8 +240,13 @@ function showPhase() {
 function paint() {
   if (S.screen !== "hub" && S.screen !== "loot" && S.screen !== "story") S.dropAsk = null;
   if (S.screen !== "combat") stopLoop();
+  const kept = [...app.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]);
   const html = VIEWS[S.screen]?.() || "";
   app.innerHTML = html;
+  for (const [key, top] of kept) {
+    const el = app.querySelector(`[data-scroll="${key}"]`);
+    if (el) el.scrollTop = top;
+  }
   if (S.screen === "combat") mountCombat();
 }
 
@@ -1136,11 +1141,11 @@ const VIEWS = {
       <div class="hub-body">
         <section class="panel">
           <h3>装備</h3>
-          <div class="panel-scroll"><ul class="gear-list">${GEAR_ORDER.map((slot) => gearRow(slot)).join("")}</ul></div>
+          <div class="panel-scroll" data-scroll="gear"><ul class="gear-list">${GEAR_ORDER.map((slot) => gearRow(slot)).join("")}</ul></div>
         </section>
         <section class="panel">
           <h3>ステータス</h3>
-          <div class="panel-scroll">
+          <div class="panel-scroll" data-scroll="stats">
             <ul class="stats">
               <li>攻撃力 <b>${stats.atk}</b><small>基礎8 / 腕の上昇×4</small></li>
               <li>体力 <b>${stats.maxHp}</b><small>基礎100 + 体</small></li>
@@ -1155,7 +1160,7 @@ const VIEWS = {
         </section>
         <section class="panel">
           <h3>持ち物 ${S.profile.stash.length}/16</h3>
-          <div class="panel-scroll">
+          <div class="panel-scroll" data-scroll="stash">
             <ul class="stash-list">${S.profile.stash.map((item, i) => stashRow(item, i)).join("") || `<li class="empty-row"><p class="muted">まだない。宝箱から入る。</p></li>`}</ul>
             <p class="fine">深層の影に説明書きはない。ダンジョンで耐性を積んでから挑む。</p>
           </div>
@@ -1428,20 +1433,20 @@ function offerHtml(item) {
   return `<div class="loot-layout">
     <section class="panel loot-stats">
       <h3>ステータス</h3>
-      <div class="panel-scroll">
+      <div class="panel-scroll" data-scroll="loot-stats">
         <div class="statboard">
           <div class="statboard-head"><span></span><b>いま</b><b>装備後</b></div>
           ${board}
         </div>
       </div>
     </section>
-    <section class="loot-gear">
+    <section class="loot-gear" data-scroll="loot-gear">
       ${offerPiece(S.profile.equip[item.slot], "いまの装備", item.slot)}
       ${offerPiece(item, "手に入れた装備", item.slot)}
     </section>
     <section class="panel loot-stash">
       <h3>持ち物 ${S.profile.stash.length}/16</h3>
-      <div class="panel-scroll">${stashList()}</div>
+      <div class="panel-scroll" data-scroll="loot-stash">${stashList()}</div>
     </section>
   </div>`;
 }

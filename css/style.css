@@ -179,7 +179,9 @@ input {
   vertical-align: middle;
 }
 .gear-list button, .stash-list button { flex: none; }
+.stash-list li { flex-wrap: nowrap; }
 .stash-actions { display: flex; gap: 8px; flex: none; align-items: flex-start; }
+.stash-actions button.danger { width: 5.4em; text-align: center; box-sizing: border-box; }
 .stats, .resists, .item ul { list-style: none; padding: 0; margin: 0; }
 .stats li, .resists li { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: center; margin: 4px 0; }
 .stats small { grid-column: 1 / -1; color: #b7aa96; }
