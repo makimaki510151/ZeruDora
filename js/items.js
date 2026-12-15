@@ -67,27 +67,66 @@ export function baseStats() {
   };
 }
 
+function effectKey(kind) {
+  return kind.k === "res" ? `res:${kind.id}` : kind.k;
+}
+
+function repeatablePool(slot) {
+  const pool = [];
+  if (slot === "arms") pool.push({ k: "atk" });
+  if (slot === "body") pool.push({ k: "hp" });
+  if (slot === "legs") pool.push({ k: "spd" });
+  for (const d of DEBUFFS) {
+    if (d.slots.includes(slot)) pool.push({ k: "res", id: d.id });
+  }
+  return pool;
+}
+
+function rollLine(kind, tier, rng) {
+  if (kind.k === "atk") return { k: "atk", v: irange(rng, ...atkRange(tier)) };
+  if (kind.k === "hp") return { k: "hp", v: pick(HP_VALUES[tier], rng) };
+  if (kind.k === "spd") return { k: "spd", v: irange(rng, ...spdRange(tier)) };
+  if (kind.k === "skill") return { k: "skill", v: pick(skillPool(tier), rng) };
+  const [lo, hi] = resRange(tier);
+  return { k: "res", id: kind.id, v: irange(rng, lo, hi) };
+}
+
+function chooseKinds(pool, count, rng) {
+  if (!pool.length || count <= 0) return [];
+  if (count === 1) return [pick(pool, rng)];
+  const others = (kind) => pool.filter((k) => effectKey(k) !== effectKey(kind));
+  if (count === 2) {
+    const a = pick(pool, rng);
+    const rest = others(a);
+    const b = rng() < 0.45 || !rest.length ? a : pick(rest, rng);
+    return [a, b];
+  }
+  const a = pick(pool, rng);
+  const rest = others(a);
+  const roll = rng();
+  if (roll < 0.28 || !rest.length) return [a, a, a];
+  if (roll < 0.68) {
+    const b = pick(rest, rng);
+    return shuffle([a, a, b], rng);
+  }
+  const picked = [a];
+  const bag = shuffle(rest, rng);
+  for (const kind of bag) {
+    if (picked.length >= 3) break;
+    if (!picked.some((k) => effectKey(k) === effectKey(kind))) picked.push(kind);
+  }
+  while (picked.length < 3) picked.push(pick(pool, rng));
+  return picked;
+}
+
 export function rollItem(tier, rng, forceSlot) {
   const safeTier = tier >= 3 ? 3 : tier === 2 ? 2 : 1;
   const slot = forceSlot || pick(SLOTS, rng);
+  const count = rng() < 0.4 ? 2 : 3;
   const effects = [];
-  if (slot === "arms") effects.push({ k: "atk", v: irange(rng, ...atkRange(safeTier)) });
-  if (slot === "body") effects.push({ k: "hp", v: pick(HP_VALUES[safeTier], rng) });
-  if (slot === "legs") effects.push({ k: "spd", v: irange(rng, ...spdRange(safeTier)) });
-  if (slot === "acc") effects.push({ k: "skill", v: pick(skillPool(safeTier), rng) });
-
-  const pool = DEBUFFS.filter((d) => d.slots.includes(slot));
-  const extras = effects.length === 0 ? (rng() < 0.42 ? 3 : 2) : rng() < 0.5 ? 2 : 1;
-  const order = shuffle(pool, rng);
-  for (let i = 0; i < extras && i < order.length; i++) {
-    const [lo, hi] = resRange(safeTier);
-    effects.push({ k: "res", id: order[i].id, v: irange(rng, lo, hi) });
-  }
-  while (effects.length < 2) {
-    const d = pick(pool, rng);
-    if (effects.some((e) => e.k === "res" && e.id === d.id)) break;
-    const [lo, hi] = resRange(safeTier);
-    effects.push({ k: "res", id: d.id, v: irange(rng, lo, hi) });
+  if (slot === "acc") effects.push(rollLine({ k: "skill" }, safeTier, rng));
+  for (const kind of chooseKinds(repeatablePool(slot), count - effects.length, rng)) {
+    effects.push(rollLine(kind, safeTier, rng));
   }
 
   const name = `${pick(PREFIX[safeTier], rng)}${pick(NOUN[slot], rng)}`;
