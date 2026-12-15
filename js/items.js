@@ -122,7 +122,7 @@ export function computeStats(equip) {
       else if (ef.k === "skill" && SKILLS[ef.v]) stats.skill = ef.v;
     }
   }
-  for (const id of Object.keys(stats.res)) stats.res[id] = Math.min(80, stats.res[id]);
+  for (const id of Object.keys(stats.res)) stats.res[id] = Math.min(100, stats.res[id]);
   return stats;
 }
 

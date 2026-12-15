@@ -5,7 +5,7 @@ const STEP = 1 / 60;
 const BASE_SPEED = 172;
 
 export function resistFactor(res) {
-  return 1 - Math.max(0, Math.min(80, res || 0)) / 100;
+  return 1 - Math.max(0, Math.min(100, res || 0)) / 100;
 }
 
 export function potencyOf(power, res) {
@@ -117,9 +117,10 @@ function hurtPlayer(state, body, dmg, debuff, power) {
   }
 }
 
-function hurtEnemy(state, enemy, amount) {
-  if (enemy.hp <= 0) return;
+function hurtEnemy(state, enemy, amount, owner) {
+  if (enemy.hp <= 0 || amount <= 0) return;
   enemy.hp -= amount;
+  if (owner) state.hits.push(owner);
   if (enemy.hp <= 0) {
     enemy.hp = 0;
     enemy.deadAt = state.t;
@@ -171,7 +172,7 @@ function explode(state, shot) {
     if (e.hp <= 0) continue;
     const p = enemyPos(e);
     if (Math.hypot(p.x - shot.x, p.y - shot.y) <= shot.explode + e.hitR) {
-      hurtEnemy(state, e, shot.dmg);
+      hurtEnemy(state, e, shot.dmg, shot.owner);
     }
   }
   state.booms.push({ x: shot.x, y: shot.y, r: shot.explode, age: 0 });
@@ -311,6 +312,7 @@ export function createCombat({ players, spec, seed, trap }) {
     booms: [],
     lasers: [],
     blades: [],
+    hits: [],
   };
 
   function setInput(id, input) {
@@ -405,7 +407,7 @@ export function createCombat({ players, spec, seed, trap }) {
           while (diff < -Math.PI) diff += Math.PI * 2;
           const lateral = Math.abs(Math.sin(diff)) * dist;
           if (Math.cos(diff) > 0 && lateral < e.hitR + 12 && dist < ARENA.r + e.gap + 30) {
-            hurtEnemy(state, e, atk * step);
+            hurtEnemy(state, e, atk * step, p.id);
           }
         }
       } else if (skill.type === "orbit") {
@@ -422,7 +424,7 @@ export function createCombat({ players, spec, seed, trap }) {
             const key = `${p.id}:${i}`;
             if (Math.hypot(ep.x - x, ep.y - y) < e.hitR + 18) {
               if ((e.bladeStamp[key] || 0) <= state.t) {
-                hurtEnemy(state, e, attackScale(p) * skill.dmg);
+                hurtEnemy(state, e, attackScale(p) * skill.dmg, p.id);
                 e.bladeStamp[key] = state.t + 0.42;
               }
             }
@@ -527,7 +529,7 @@ export function createCombat({ players, spec, seed, trap }) {
             consumed = true;
             break;
           }
-          hurtEnemy(state, e, shot.dmg);
+          hurtEnemy(state, e, shot.dmg, shot.owner);
           shot.hit.add(e.id);
           if (!shot.pierce) {
             consumed = true;
@@ -619,7 +621,13 @@ export function createCombat({ players, spec, seed, trap }) {
     };
   }
 
-  return { state, setInput, tick, view, drop };
+  function takeHits() {
+    const ids = state.hits;
+    state.hits = [];
+    return ids;
+  }
+
+  return { state, setInput, tick, view, drop, takeHits };
 }
 
 export function packSnap(view) {

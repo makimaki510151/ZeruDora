@@ -1,7 +1,7 @@
 import { DEBUFFS, ENEMIES, BOSSES, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
 import { SLOTS, computeStats, emptyEquip, rollItem } from "../js/items.js";
-import { ARENA, createCombat, enemyPos, speedOf, stepBody } from "../js/combat.js";
+import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
 import { mulberry32 } from "../js/rng.js";
 
 let failed = 0;
@@ -55,7 +55,14 @@ check("atk grows", stats.atk > 8);
 check("hp grows", stats.maxHp > 100);
 check("spd grows", stats.spd > 0);
 check("skill changes", stats.skill !== "basic");
-check("res cap", Object.values(stats.res).every((n) => n <= 80));
+check("res cap", Object.values(stats.res).every((n) => n <= 100));
+const stacked = emptyEquip();
+stacked.head = { slot: "head", effects: [{ k: "res", id: "poison", v: 75 }] };
+stacked.body = { slot: "body", effects: [{ k: "res", id: "poison", v: 75 }] };
+stacked.waist = { slot: "waist", effects: [{ k: "res", id: "poison", v: 75 }] };
+check("res clamps at 100", computeStats(stacked).res.poison === 100);
+check("full resist blocks", resistFactor(100) === 0);
+check("partial resist", resistFactor(75) === 0.25);
 
 const d1 = generateDungeon(42);
 const d2 = generateDungeon(42);
@@ -145,6 +152,29 @@ const raw = poisonLoss(0);
 const resisted = poisonLoss(75);
 check("poison hurts", raw > 20);
 check("resist cuts poison", resisted < raw * 0.45);
+check("full resist stops poison", poisonLoss(100) < 1);
+
+{
+  const owners = new Set();
+  const hitc = createCombat({
+    players: [
+      { id: "me", name: "me", color: "#f00", stats: { atk: 40, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 },
+      { id: "ally", name: "ally", color: "#0f0", stats: { atk: 40, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 },
+    ],
+    spec: { name: "的", enemies: [{ name: "的", shape: "core", color: "#fff", hp: 800, orbit: 0, gap: 24, hitR: 36, guns: [] }] },
+    seed: 3,
+  });
+  for (let i = 0; i < 120 && hitc.state.enemies[0].hp > 0; i++) {
+    const pos = enemyPos(hitc.state.enemies[0]);
+    const aim = Math.atan2(pos.y, pos.x);
+    hitc.setInput("me", { mx: 0, my: 0, aim, fire: true });
+    hitc.setInput("ally", { mx: 0, my: 0, aim: aim + (i < 30 ? 2.4 : 0), fire: true });
+    hitc.tick(1 / 60);
+    for (const id of hitc.takeHits()) owners.add(id);
+  }
+  check("own hit is marked", owners.has("me"));
+  check("ally hit is marked", owners.has("ally"));
+}
 
 function bot(fightSpec, playerStats, seconds) {
   const c = createCombat({
