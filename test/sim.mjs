@@ -1,6 +1,6 @@
 import { DEBUFFS, ENEMIES, BOSSES, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
-import { SLOTS, computeStats, emptyEquip, rollItem } from "../js/items.js";
+import { SLOTS, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
 import { mulberry32 } from "../js/rng.js";
 
@@ -11,6 +11,12 @@ function check(name, cond) {
     console.error("FAIL", name);
   }
 }
+
+const sharedA = chestItem(11, "3:0", 2);
+const sharedB = chestItem(11, "3:0", 2);
+const sharedC = chestItem(11, "3:1", 2);
+check("same chest for everyone", sharedA.name === sharedB.name && JSON.stringify(sharedA.effects) === JSON.stringify(sharedB.effects));
+check("chest index changes the drop", sharedA.uid !== sharedC.uid || JSON.stringify(sharedA.effects) !== JSON.stringify(sharedC.effects));
 
 const slots = new Set(SLOTS);
 for (const d of DEBUFFS) {

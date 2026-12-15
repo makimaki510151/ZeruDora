@@ -143,8 +143,8 @@ export function rollItemFromSeed(seed, tier, slot) {
   return rollItem(tier, mulberry32(hashStr(`${seed}|${tier}|${slot || ""}`)), slot || null);
 }
 
-export function chestItem(seed, index, userId, tier) {
-  const rng = mulberry32(hashStr(`${seed}:chest:${index}:${userId}:${tier}`));
+export function chestItem(seed, index, tier) {
+  const rng = mulberry32(hashStr(`${seed}:chest:${index}:${tier}`));
   return rollItem(tier, rng);
 }
 
