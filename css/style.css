@@ -124,6 +124,7 @@ input {
   vertical-align: middle;
 }
 .gear-list button, .stash-list button { flex: none; }
+.stash-actions { display: flex; gap: 8px; flex: none; align-items: flex-start; }
 .stats, .resists, .item ul { list-style: none; padding: 0; margin: 0; }
 .stats li, .resists li { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: center; margin: 7px 0; }
 .stats small { grid-column: 1 / -1; color: #b7aa96; }
@@ -163,6 +164,7 @@ input {
 .door em { font-style: normal; color: #5c5146; }
 .door.voted { outline: 3px solid var(--cinnabar); }
 .door-elite { background: #f6dfd6; }
+.door-spring { background: #d7ebe4; border-color: #1f6b5c; }
 .door-mystery { background: #efe6d4; border-style: dashed; border-color: #8a7044; }
 .door-box3 { background: #f8e7c4; }
 .pips { display: flex; gap: 4px; margin-top: auto; }

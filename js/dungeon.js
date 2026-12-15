@@ -12,6 +12,7 @@ const TYPE_META = {
   box3: ["宝箱 III", "深環の装備"],
   event: ["イベント", "入ってから中身がわかる"],
   mystery: ["謎", "得か、損か、戦闘か"],
+  spring: ["癒しの泉", "最大体力の七割が戻る"],
 };
 
 const EVENTS = ["spring", "grind", "trade", "gamble", "purify", "echo"];
@@ -46,6 +47,7 @@ function rollType(floor, step, steps, rng) {
     box3: 2 + t * 9,
     event: 14,
     mystery: 10 + t * 5,
+    spring: 10,
   };
   let total = 0;
   for (const w of Object.values(weights)) total += Math.max(0, w);
@@ -72,6 +74,8 @@ function makeNode(type, floor, rng) {
     node.chests = [{ tier: 3 }];
   } else if (type === "event") {
     node.event = pick(EVENTS, rng);
+  } else if (type === "spring") {
+    node.event = "fountain";
   } else if (type === "mystery") {
     const r = rng();
     if (r < 0.36) {
