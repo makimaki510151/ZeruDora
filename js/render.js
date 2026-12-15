@@ -455,8 +455,15 @@ export function draw(ctx, view, opt = {}) {
   const me = (view.players || []).find((p) => p.id === opt.localId);
   const blind = me?.debuffs?.blind?.potency || 0;
   if (me && blind > 0.05 && !me.dead && !me.left) {
+    const gx = opt.ghost ? opt.ghost.x : me.x;
+    const gy = opt.ghost ? opt.ghost.y : me.y;
+    const [px, py] = world(gx, gy);
+    const sight = 124;
     ctx.fillStyle = "#050403";
-    ctx.fillRect(0, 0, w, h);
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.arc(px, py, sight, 0, Math.PI * 2, true);
+    ctx.fill("evenodd");
   }
 }
 
