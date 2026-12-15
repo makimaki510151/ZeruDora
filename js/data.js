@@ -31,7 +31,7 @@ export const DEBUFFS = [
     slots: ["head", "acc", "waist"],
     color: "#d9d3c5",
     shape: "ring",
-    text: "白い環の弾。視界が自分の足元まで狭まる。付く部位は頭・アクセ・腰だけ。",
+    text: "白い環の弾。当たると、戦闘の円がまったく見えなくなる。耐性があると短く済む。付く部位は頭・アクセ・腰だけ。",
   },
   {
     id: "seal",
@@ -687,7 +687,7 @@ export function realizeFight(fight, floor, party, weaken = 1) {
   const safeFloor = fight.boss ? 1 : Math.max(1, floor || 1);
   const n = Math.max(1, party || 1);
   const hpF =
-    (fight.boss ? 0.62 + 0.42 * n : (1 + (safeFloor - 1) * 0.68) * (1 + (n - 1) * 0.18)) * (weaken || 1);
+    4 * (fight.boss ? 0.62 + 0.42 * n : (1 + (safeFloor - 1) * 0.68) * (1 + (n - 1) * 0.18)) * (weaken || 1);
   const dmgF = fight.boss ? 1 + (n - 1) * 0.05 : 1 + (safeFloor - 1) * 0.16;
   const powF = fight.boss ? 1 : 1 + (safeFloor - 1) * 0.08;
   const spdF = fight.boss ? 1 : 1 + (safeFloor - 1) * 0.045;
@@ -721,6 +721,16 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-16-pressure",
+    date: "2026.12.16",
+    title: "暗闇と耐久",
+    items: [
+      "暗闇は、周りが薄くなるのではなく、戦闘の円がまったく見えなくなる。耐性があると、暗い時間は短くなる。",
+      "深層の影は、ダメージのない弾を厚く撃つ。避けるのは難しい。当たっても体力は減らず、変調が付く。",
+      "すべての敵の体力を4倍にした。複数人で挑む長さに合わせている。",
+    ],
+  },
   {
     id: "2026-12-16-shade",
     date: "2026.12.16",
