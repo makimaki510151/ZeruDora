@@ -17,6 +17,61 @@ function poly(ctx, x, y, n, r, rot) {
   ctx.closePath();
 }
 
+function drawHazard(ctx, h, t) {
+  const warning = h.warn > 0;
+  const alpha = warning ? 0.22 + 0.16 * (0.5 + 0.5 * Math.sin(t * 7)) : 0.42;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = h.color || "#e6d3a1";
+  ctx.strokeStyle = h.color || "#f4ead4";
+  ctx.lineWidth = warning ? 3 : 2;
+  const { cx, cy } = ARENA;
+  if (h.kind === "band") {
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1, h.r1), 0, Math.PI * 2);
+    if (h.r0 > 1) ctx.arc(cx, cy, h.r0, 0, Math.PI * 2, true);
+    ctx.fill("evenodd");
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1, h.r1), 0, Math.PI * 2);
+    ctx.stroke();
+    if (h.r0 > 1) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, h.r0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (h.kind === "disk" || h.kind === "mark") {
+    const [x, y] = world(h.x, h.y);
+    ctx.beginPath();
+    ctx.arc(x, y, h.r || 16, 0, Math.PI * 2);
+    if (h.kind === "mark") ctx.stroke();
+    else ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, h.r || 16, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (h.kind === "wave") {
+    const radius = warning ? 46 : Math.max(8, h.r);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    if (warning) ctx.fill();
+    else ctx.stroke();
+    ctx.lineWidth = warning ? 3 : (h.half || 18);
+    if (!warning) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (h.kind === "sector") {
+    const [x, y] = world(h.x, h.y);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, 330, h.ang - h.half, h.ang + h.half);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawBullet(ctx, b) {
   const [x, y] = world(b.x, b.y);
   const color = b.debuff ? DEBUFF_BY_ID[b.debuff]?.color || "#fff" : b.color || "#f4efe4";
@@ -146,16 +201,41 @@ function drawEnemy(ctx, e) {
     ctx.lineTo(0, 18);
     ctx.lineTo(6, 10);
     ctx.fill();
-  } else if (e.shape === "boss") {
+  } else if (e.shape === "crown" || e.shape === "boss") {
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f7ecd4";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, -0.4, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 1.8, 3.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 4.0, 5.2);
+    ctx.stroke();
+  } else if (e.shape === "pillar") {
+    ctx.fillRect(-14, -28, 28, 56);
+    ctx.strokeStyle = "#f7ecd4";
+    ctx.strokeRect(-14, -28, 28, 56);
+    ctx.fillRect(-20, -32, 40, 8);
+    ctx.fillRect(-20, 24, 40, 8);
+  } else if (e.shape === "tide") {
     ctx.beginPath();
     ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#f7ecd4";
     ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.stroke();
-    poly(ctx, 0, 0, 3, 12, -Math.PI / 2);
-    ctx.fillStyle = "#1a140f";
-    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-18, 4);
+    ctx.quadraticCurveTo(-8, -10, 0, 4);
+    ctx.quadraticCurveTo(8, 16, 18, 4);
+    ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, 16, 0, Math.PI * 2);
@@ -297,6 +377,14 @@ export function draw(ctx, view, opt = {}) {
   ctx.strokeStyle = "rgba(166,132,78,0.35)";
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+  ctx.clip();
+  for (const h of view.hazards || []) if (h.kind !== "mark") drawHazard(ctx, h, view.t);
+  ctx.restore();
+  for (const h of view.hazards || []) if (h.kind === "mark") drawHazard(ctx, h, view.t);
 
   for (const laser of view.lasers || []) {
     const [x, y] = world(laser.x, laser.y);
