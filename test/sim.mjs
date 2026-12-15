@@ -155,14 +155,73 @@ d1.floors.forEach((floor, i) => {
   }
 });
 
+const bossPatterns = new Set();
 for (const boss of BOSSES) {
   const spec = realizeFight(boss, 1, 1, 1);
-  check(`${boss.id} phases`, spec.enemies[0].phases?.length >= 3);
-  for (const phase of spec.enemies[0].phases) {
-    for (const g of phase.guns) {
-      if (g.debuff) check(`${boss.id} debuff`, DEBUFFS.some((d) => d.id === g.debuff));
-    }
+  const enemy = spec.enemies[0];
+  check(`${boss.id} phases`, enemy.phases?.length >= 3);
+  check(`${boss.id} script`, enemy.script === boss.id);
+  const shapes = { shade1: "crown", shade2: "pillar", shade3: "tide" };
+  check(`${boss.id} shape`, enemy.shape === shapes[boss.id]);
+  for (const phase of enemy.phases) {
+    check(`${boss.id} own pattern`, phase.pattern && !bossPatterns.has(phase.pattern));
+    bossPatterns.add(phase.pattern);
   }
+}
+check("boss patterns differ", bossPatterns.size === 9);
+
+function watchBoss(boss, seconds) {
+  const stats = {
+    atk: 8,
+    maxHp: 100,
+    spd: 0,
+    skill: "basic",
+    res: Object.fromEntries(DEBUFFS.map((d) => [d.id, 0])),
+  };
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats, hp: 100 }],
+    spec: realizeFight(boss, 1, 1, 1),
+    seed: 4,
+  });
+  let first = null;
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    c.setInput("p", { mx: 0, my: 0, aim: 0, fire: false });
+    c.tick(1 / 60);
+    if (!first && c.state.hazards.length) first = c.state.hazards.map((h) => ({ ...h }));
+  }
+  return { hp: c.state.players[0].hp, hazards: c.state.hazards, bullets: c.state.bullets, first };
+}
+
+for (const boss of BOSSES) {
+  const seen = watchBoss(boss, 2.1);
+  check(`${boss.id} tells before it hurts`, seen.first?.some((h) => h.dmg > 0 && h.warn >= 0.7));
+  check(`${boss.id} still standing`, seen.hp === 100);
+}
+{
+  const ring = watchBoss(BOSSES[0], 2.1);
+  const seals = watchBoss(BOSSES[1], 2.1);
+  const tide = watchBoss(BOSSES[2], 2.1);
+  check("shade1 uses floor bands", ring.first.some((h) => h.kind === "band" && h.r0 >= 120));
+  check("shade2 uses floor seals", seals.first.some((h) => h.kind === "disk"));
+  check("shade3 tide opens on the rim", tide.first.some((h) => h.kind === "band" && h.r0 >= 120 && h.r1 > 200));
+  const later = watchBoss(BOSSES[2], 3.4);
+  check("shade3 spirals instead of aiming", later.bullets.length > 0);
+  const aimed = watchBoss(BOSSES[0], 2.6);
+  check("shade1 waits to shoot", aimed.bullets.length === 0);
+}
+{
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 8, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 }],
+    spec: realizeFight(BOSSES[2], 1, 1, 1),
+    seed: 1,
+  });
+  c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.5;
+  c.tick(1 / 60);
+  check("shade3 reverses when wounded", c.state.enemies[0].orbit < 0);
+  c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.2;
+  for (let i = 0; i < 80; i++) c.tick(1 / 60);
+  check("shade3 sweeps in the last phase", c.state.hazards.some((h) => h.kind === "sector"));
 }
 
 const geared = {
@@ -323,6 +382,52 @@ check("bomb direct hits hard", bombed[0] > 55);
   check("bomb direct outdamages the splash", direct > near);
 }
 
+function hazardEscape(h, p) {
+  if (!h.dmg || h.warn > 0.7) return null;
+  const rad = 14;
+  if (h.kind === "band") {
+    const dist = Math.hypot(p.x, p.y);
+    if (dist + rad <= h.r0 || dist - rad >= h.r1) return null;
+    const ux = dist < 1 ? 1 : p.x / dist;
+    const uy = dist < 1 ? 0 : p.y / dist;
+    if (h.r1 >= ARENA.r - 8) return { mx: -ux, my: -uy };
+    if (h.r0 <= 1) return { mx: ux, my: uy };
+    const inward = dist - h.r0 < h.r1 - dist;
+    return inward ? { mx: -ux, my: -uy } : { mx: ux, my: uy };
+  }
+  if (h.kind === "disk") {
+    const dx = p.x - h.x;
+    const dy = p.y - h.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= h.r + rad) return null;
+    if (dist < 1) return { mx: 1, my: 0 };
+    return { mx: dx / dist, my: dy / dist };
+  }
+  if (h.kind === "wave") {
+    const dist = Math.hypot(p.x, p.y);
+    const radius = h.warn > 0 ? 46 : h.r;
+    if (Math.abs(dist - radius) > (h.half || 22) + 28 && !(h.warn > 0 && dist < 60)) return null;
+    const ux = dist < 1 ? 1 : p.x / dist;
+    const uy = dist < 1 ? 0 : p.y / dist;
+    if (h.warn > 0 || radius <= dist) return { mx: ux, my: uy };
+    return { mx: -ux, my: -uy };
+  }
+  if (h.kind === "sector") {
+    const dx = p.x - h.x;
+    const dy = p.y - h.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 340 || dist < 24) return null;
+    let a = Math.atan2(dy, dx) - h.ang;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    if (Math.abs(a) > h.half + 0.22) return null;
+    const s = a >= 0 ? 1 : -1;
+    const ang = Math.atan2(dy, dx);
+    return { mx: -Math.sin(ang) * s, my: Math.cos(ang) * s };
+  }
+  return null;
+}
+
 function bot(fightSpec, playerStats, seconds) {
   const c = createCombat({
     players: [{ id: "p", name: "bot", color: "#c4493a", stats: playerStats, hp: playerStats.maxHp }],
@@ -334,6 +439,12 @@ function bot(fightSpec, playerStats, seconds) {
     const p = c.state.players[0];
     let mx = 0;
     let my = 0;
+    let flee = null;
+    for (const h of c.state.hazards) {
+      const esc = hazardEscape(h, p);
+      if (!esc) continue;
+      if (!flee || h.warn <= 0) flee = esc;
+    }
     let nearest = null;
     let nd = 1e9;
     for (const b of c.state.bullets) {
@@ -343,7 +454,10 @@ function bot(fightSpec, playerStats, seconds) {
         nearest = b;
       }
     }
-    if (nearest && nd < 78) {
+    if (flee) {
+      mx = flee.mx;
+      my = flee.my;
+    } else if (nearest && nd < 78) {
       let px = -nearest.vy;
       let py = nearest.vx;
       const plen = Math.hypot(px, py) || 1;
@@ -366,7 +480,12 @@ function bot(fightSpec, playerStats, seconds) {
       const d = e.hp + Math.hypot(pos.x - p.x, pos.y - p.y) * 0.01;
       if (d < best) {
         best = d;
-        aim = Math.atan2(pos.y - p.y, pos.x - p.x);
+        const rad = ARENA.r + e.gap;
+        const omega = (e.orbit || 0) * (e.slowUntil > c.state.t ? 0.38 : 1);
+        const lead = Math.hypot(pos.x - p.x, pos.y - p.y) / 520;
+        const ax = pos.x - Math.sin(e.ang) * rad * omega * lead;
+        const ay = pos.y + Math.cos(e.ang) * rad * omega * lead;
+        aim = Math.atan2(ay - p.y, ax - p.x);
       }
     }
     c.setInput("p", { mx, my, aim, fire: true });
@@ -398,10 +517,15 @@ const r4g = bot(f4, armed, 50);
 console.log("floor1", f1.name, r1);
 console.log("floor4 elite naked", r4n);
 console.log("floor4 elite geared", r4g);
-console.log("boss1 geared", bot(realizeFight(BOSSES[0], 1, 1, 1), armed, 95));
+const bossRuns = BOSSES.map((boss) => bot(realizeFight(boss, 1, 1, 1), armed, 110));
+const nakedBoss = bot(realizeFight(BOSSES[0], 1, 1, 1), naked, 40);
+bossRuns.forEach((run, i) => console.log(`boss${i + 1} geared`, run));
+console.log("boss1 naked", nakedBoss);
 check("floor1 clearable", r1.result === "win");
 check("floor4 naked does not clear", r4n.result !== "win");
 check("prepared floor4 clears", r4g.result === "win");
+check("unprepared boss does not fall", nakedBoss.result !== "win");
+bossRuns.forEach((run, i) => check(`prepared boss${i + 1} clears`, run.result === "win" && run.hp > 0));
 
 if (failed) {
   console.error(failed, "failed");

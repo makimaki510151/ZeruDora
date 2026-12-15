@@ -595,10 +595,6 @@ export function rollFight(floor, elite, rng) {
   return { name, elite: !!elite, boss: false, bossId: null, enemies };
 }
 
-function bossGun(partial) {
-  return gun({ dmg: 12, speed: 150, r: 7, life: 5.2, ...partial });
-}
-
 export const BOSSES = [
   {
     id: "shade1",
@@ -628,109 +624,49 @@ export const BOSSES = [
 
 ENEMIES.shade1 = {
   name: "深層の影・壱",
-  shape: "boss",
+  shape: "crown",
   color: "#e6d3a1",
-  hp: 3600,
-  orbit: 0.22,
-  gap: 72,
+  hp: 3400,
+  orbit: 0.24,
+  gap: 74,
   hitR: 36,
+  script: "shade1",
   phases: [
-    {
-      until: 0.67,
-      guns: [
-        bossGun({ every: 0.85, kind: "aimed", speed: 165, dmg: 11, debuff: "bleed", power: 1, r: 6 }),
-        bossGun({ every: 1.35, kind: "spread", n: 3, spread: 0.45, speed: 120, dmg: 13, r: 10, debuff: "pressure", power: 0.95 }),
-      ],
-    },
-    {
-      until: 0.34,
-      guns: [
-        bossGun({ every: 1.15, kind: "gaps", n: 22, speed: 130, dmg: 12, r: 7, debuff: "freeze", power: 1.05, gap: 0.7, turn: 0.55 }),
-        bossGun({ every: 1.6, kind: "aimed", speed: 180, dmg: 12, debuff: "bleed", power: 0.9 }),
-      ],
-    },
-    {
-      until: -1,
-      guns: [
-        bossGun({ every: 1.4, kind: "ring", n: 16, speed: 125, dmg: 11, debuff: "poison", power: 1.05 }),
-        bossGun({ every: 0.7, kind: "aimed", speed: 190, dmg: 12, debuff: "bleed", power: 1.1, r: 5 }),
-      ],
-    },
+    { until: 0.66, pattern: "bands" },
+    { until: 0.33, pattern: "gap" },
+    { until: -1, pattern: "pulse" },
   ],
 };
 
 ENEMIES.shade2 = {
   name: "深層の影・弐",
-  shape: "boss",
+  shape: "pillar",
   color: "#d7c7ef",
-  hp: 5200,
-  orbit: 0.18,
+  hp: 4100,
+  orbit: 0,
   gap: 76,
-  hitR: 36,
+  hitR: 34,
+  script: "shade2",
   phases: [
-    {
-      until: 0.66,
-      guns: [
-        bossGun({ every: 1.05, kind: "spiral", n: 3, speed: 140, dmg: 11, debuff: "blind", power: 1.05, turn: 0.4 }),
-        bossGun({ every: 1.5, kind: "gaps", n: 18, speed: 115, dmg: 12, r: 7, gap: 0.78, turn: 0.35 }),
-      ],
-    },
-    {
-      until: 0.33,
-      guns: [
-        bossGun({ every: 0.78, kind: "aimed", speed: 175, dmg: 12, debuff: "confuse", power: 1.05 }),
-        bossGun({ every: 1.3, kind: "spread", n: 5, spread: 0.8, speed: 150, dmg: 10, debuff: "blind", power: 0.9 }),
-      ],
-    },
-    {
-      until: -1,
-      guns: [
-        bossGun({ every: 0.95, kind: "aimed", speed: 185, dmg: 13, debuff: "seal", power: 1.1 }),
-        bossGun({ every: 1.2, kind: "ring", n: 14, speed: 135, dmg: 12, debuff: "vulnerable", power: 1.05 }),
-      ],
-    },
+    { until: 0.66, pattern: "seals" },
+    { until: 0.33, pattern: "brand" },
+    { until: -1, pattern: "blink" },
   ],
 };
 
 ENEMIES.shade3 = {
   name: "深層の影・参",
-  shape: "boss",
+  shape: "tide",
   color: "#f0c9c2",
-  hp: 8400,
-  orbit: 0.16,
-  gap: 78,
-  hitR: 38,
+  hp: 6400,
+  orbit: 0.46,
+  gap: 68,
+  hitR: 36,
+  script: "shade3",
   phases: [
-    {
-      until: 0.75,
-      guns: [
-        bossGun({ every: 1.1, kind: "spread", n: 4, spread: 0.55, speed: 145, dmg: 12, debuff: "poison", power: 1 }),
-        bossGun({ every: 1.25, kind: "aimed", speed: 170, dmg: 12, debuff: "burn", power: 1 }),
-      ],
-    },
-    {
-      until: 0.5,
-      guns: [
-        bossGun({ every: 1.05, kind: "ring", n: 15, speed: 130, dmg: 12, debuff: "curse", power: 1.05 }),
-        bossGun({ every: 1.4, kind: "aimed", speed: 110, dmg: 15, r: 12, debuff: "pressure", power: 1 }),
-      ],
-    },
-    {
-      until: 0.25,
-      guns: [
-        bossGun({ every: 0.85, kind: "aimed", speed: 180, dmg: 12, debuff: "seal", power: 1.05 }),
-        bossGun({ every: 0.9, kind: "spiral", n: 3, speed: 150, dmg: 11, debuff: "confuse", power: 1 }),
-        bossGun({ every: 1.5, kind: "gaps", n: 20, speed: 125, dmg: 12, debuff: "blind", power: 1, gap: 0.62, turn: 0.48 }),
-      ],
-    },
-    {
-      until: -1,
-      guns: [
-        bossGun({ every: 1.15, kind: "gaps", n: 24, speed: 145, dmg: 13, debuff: "vulnerable", power: 1.15, gap: 0.55, turn: 0.62 }),
-        bossGun({ every: 0.72, kind: "aimed", speed: 200, dmg: 13, debuff: "curse", power: 1.1, r: 5.5 }),
-        bossGun({ every: 1.05, kind: "spread", n: 3, spread: 0.35, speed: 175, dmg: 11, debuff: "bleed", power: 1.05 }),
-      ],
-    },
+    { until: 0.66, pattern: "tide" },
+    { until: 0.33, pattern: "ebb" },
+    { until: -1, pattern: "sweep" },
   ],
 };
 
@@ -767,8 +703,10 @@ export function realizeFight(fight, floor, party, weaken = 1) {
       orbit: src.orbit,
       gap: src.gap,
       hitR: src.hitR,
+      script: src.script || null,
+      dmgScale: src.script ? dmgF : 1,
       phases: src.phases
-        ? src.phases.map((p) => ({ until: p.until, guns: copyGuns(p.guns) }))
+        ? src.phases.map((p) => ({ until: p.until, pattern: p.pattern || null, guns: copyGuns(p.guns) }))
         : null,
       guns: src.phases ? null : copyGuns(src.guns),
     };

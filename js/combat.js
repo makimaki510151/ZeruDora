@@ -403,6 +403,489 @@ function copyGuns(guns, rng) {
   }));
 }
 
+const BOSS_MOVE = {
+  shade1: [
+    { orbit: 0.24, gap: 74 },
+    { orbit: 0.16, gap: 82 },
+    { orbit: 0.07, gap: 100 },
+  ],
+  shade2: [
+    { orbit: 0, gap: 78 },
+    { orbit: 0, gap: 78 },
+    { orbit: 0, gap: 78 },
+  ],
+  shade3: [
+    { orbit: 0.42, gap: 70 },
+    { orbit: -0.68, gap: 62 },
+    { orbit: 0.3, gap: 88 },
+  ],
+};
+
+const FLOOR_BANDS = [
+  { r0: 140, r1: 230 },
+  { r0: 74, r1: 140 },
+  { r0: 0, r1: 74 },
+];
+
+function scaledDmg(enemy, n) {
+  return Math.round(n * (enemy.dmgScale || 1) * 10) / 10;
+}
+
+function bossTarget(state) {
+  const targets = livingPlayers(state);
+  if (!targets.length) return null;
+  return targets[Math.floor(state.rng() * targets.length)];
+}
+
+function spawnBullet(state, x, y, ang, opt) {
+  state.bullets.push({
+    x,
+    y,
+    vx: Math.cos(ang) * opt.speed,
+    vy: Math.sin(ang) * opt.speed,
+    r: opt.r || 6,
+    dmg: opt.dmg,
+    debuff: opt.debuff || null,
+    power: opt.power || 0,
+    life: opt.life || 5.2,
+    color: opt.debuff ? null : "#f4efe4",
+    shape: opt.debuff || "core",
+  });
+  if (state.bullets.length > 260) state.bullets.splice(0, state.bullets.length - 260);
+}
+
+function addHazard(state, h) {
+  state.hazards.push({
+    owner: h.owner,
+    kind: h.kind,
+    x: h.x || 0,
+    y: h.y || 0,
+    r: h.r != null ? h.r : h.r0 || 0,
+    r0: h.r0 || 0,
+    r1: h.r1 || 0,
+    ang: h.ang || 0,
+    half: h.half || 0,
+    warn: h.warn || 0,
+    warn0: h.warn || 0.01,
+    life: h.life || 0,
+    life0: h.life || 0.01,
+    spin: h.spin || 0,
+    dmg: h.dmg || 0,
+    debuff: h.debuff || null,
+    power: h.power || 0,
+    color: h.color || "#e6d3a1",
+  });
+}
+
+function aimedShot(state, enemy, opt) {
+  const target = bossTarget(state);
+  if (!target) return;
+  const pos = enemyPos(enemy);
+  const aim = Math.atan2(target.y - pos.y, target.x - pos.x);
+  const n = opt.n || 1;
+  for (let i = 0; i < n; i++) {
+    const ang = n === 1 ? aim : aim + (i - (n - 1) / 2) * (opt.spread || 0.4);
+    spawnBullet(state, pos.x, pos.y, ang, opt);
+  }
+}
+
+function gapVolley(state, enemy) {
+  const target = bossTarget(state);
+  const open = target ? Math.atan2(target.y, target.x) : 0;
+  const count = 14;
+  const gap = 1.2;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    let d = a - open;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) < gap / 2) continue;
+    const rad = ARENA.r - 12;
+    spawnBullet(state, Math.cos(a) * rad, Math.sin(a) * rad, a + Math.PI, {
+      speed: 92,
+      dmg: scaledDmg(enemy, 10),
+      r: 6,
+      debuff: "bleed",
+      power: 0.48,
+      life: 5.4,
+    });
+  }
+}
+
+function farDisks(state, enemy, target, count) {
+  const base = Math.atan2(target.y, target.x);
+  for (let i = 0; i < count; i++) {
+    const a = base + Math.PI * (0.62 + i * 0.42);
+    const rad = 108 + (i % 2) * 32;
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "disk",
+      x: Math.cos(a) * rad,
+      y: Math.sin(a) * rad,
+      r: 30,
+      warn: 0.8,
+      life: 1.45,
+      dmg: scaledDmg(enemy, 11),
+      color: enemy.color,
+    });
+  }
+}
+
+function patternBands(state, enemy, opts) {
+  const slot = Math.floor(enemy.clock / opts.cycle);
+  const t = enemy.clock - slot * opts.cycle;
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    enemy.shotDone = false;
+    const band = FLOOR_BANDS[slot % FLOOR_BANDS.length];
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "band",
+      r0: band.r0,
+      r1: band.r1,
+      warn: opts.warn,
+      life: opts.burn,
+      dmg: scaledDmg(enemy, 11),
+      color: enemy.color,
+    });
+  }
+  if (!enemy.shotDone && t >= opts.warn + opts.burn + 0.12) {
+    enemy.shotDone = true;
+    if (opts.volley === "gap") gapVolley(state, enemy);
+    else {
+      aimedShot(state, enemy, {
+        n: 1,
+        speed: 124,
+        dmg: scaledDmg(enemy, 10),
+        r: 6,
+        debuff: "bleed",
+        power: 0.5,
+      });
+    }
+  }
+}
+
+function patternPulse(state, enemy) {
+  const cycle = 3.6;
+  const slot = Math.floor(enemy.clock / cycle);
+  const t = enemy.clock - slot * cycle;
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    enemy.shotDone = false;
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "wave",
+      r0: 18,
+      r1: 206,
+      r: 18,
+      half: 22,
+      warn: 1.0,
+      life: 1.55,
+      dmg: scaledDmg(enemy, 13),
+      color: enemy.color,
+    });
+  }
+  if (!enemy.shotDone && t >= 2.75) {
+    enemy.shotDone = true;
+    aimedShot(state, enemy, {
+      n: 2,
+      spread: 0.55,
+      speed: 120,
+      dmg: scaledDmg(enemy, 10),
+      r: 6,
+      debuff: "bleed",
+      power: 0.45,
+    });
+  }
+}
+
+function patternSeals(state, enemy) {
+  const cycle = 2.65;
+  const slot = Math.floor(enemy.clock / cycle);
+  const t = enemy.clock - slot * cycle;
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    enemy.shotDone = false;
+    const target = bossTarget(state);
+    if (target) farDisks(state, enemy, target, 2);
+  }
+  if (!enemy.shotDone && t >= 1.4) {
+    enemy.shotDone = true;
+    aimedShot(state, enemy, {
+      n: 1,
+      speed: 118,
+      dmg: scaledDmg(enemy, 11),
+      r: 7,
+      debuff: "confuse",
+      power: 0.8,
+    });
+  }
+}
+
+function patternBrand(state, enemy) {
+  const cycle = 3.15;
+  const slot = Math.floor(enemy.clock / cycle);
+  const t = enemy.clock - slot * cycle;
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    enemy.shotDone = false;
+    const target = bossTarget(state);
+    if (target) {
+      addHazard(state, {
+        owner: enemy.id,
+        kind: "disk",
+        x: target.x,
+        y: target.y,
+        r: 46,
+        warn: 1.05,
+        life: 0.55,
+        dmg: scaledDmg(enemy, 12),
+        color: enemy.color,
+      });
+    }
+  }
+  if (!enemy.shotDone && t >= 1.9) {
+    enemy.shotDone = true;
+    aimedShot(state, enemy, {
+      n: 1,
+      speed: 126,
+      dmg: scaledDmg(enemy, 11),
+      r: 6,
+      debuff: "confuse",
+      power: 0.8,
+    });
+  }
+}
+
+function patternBlink(state, enemy) {
+  const cycle = 3.35;
+  const slot = Math.floor(enemy.clock / cycle);
+  const t = enemy.clock - slot * cycle;
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    enemy.shotDone = false;
+    const target = bossTarget(state);
+    const ang = target ? Math.atan2(target.y, target.x) + Math.PI : enemy.ang + Math.PI;
+    enemy.blinkTo = ang;
+    const rad = ARENA.r + enemy.gap;
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "mark",
+      x: Math.cos(ang) * rad,
+      y: Math.sin(ang) * rad,
+      r: 18,
+      warn: 0,
+      life: 0.9,
+      dmg: 0,
+      color: enemy.color,
+    });
+  }
+  if (!enemy.shotDone && t >= 0.9) {
+    enemy.shotDone = true;
+    enemy.ang = enemy.blinkTo;
+    aimedShot(state, enemy, {
+      n: 4,
+      spread: 0.2,
+      speed: 148,
+      dmg: scaledDmg(enemy, 10),
+      r: 6,
+      debuff: "seal",
+      power: 0.34,
+    });
+  }
+}
+
+function patternTide(state, enemy, step, opts) {
+  const slot = Math.floor(enemy.clock / opts.cycle);
+  if (enemy.slot !== slot) {
+    enemy.slot = slot;
+    const outer = slot % 2 === 0;
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "band",
+      r0: outer ? 128 : 0,
+      r1: outer ? 230 : 98,
+      warn: opts.warn,
+      life: opts.burn,
+      dmg: scaledDmg(enemy, 10),
+      color: enemy.color,
+    });
+  }
+  enemy.shotAcc = (enemy.shotAcc || 0) + step;
+  if (enemy.clock > 1.25 && enemy.shotAcc >= opts.shot) {
+    enemy.shotAcc = 0;
+    const pos = enemyPos(enemy);
+    const n = 2;
+    for (let i = 0; i < n; i++) {
+      spawnBullet(state, pos.x, pos.y, (enemy.spin || 0) + (i * Math.PI * 2) / n, {
+        speed: opts.speed,
+        dmg: scaledDmg(enemy, 9),
+        r: 6,
+        debuff: "blind",
+        power: 0.42,
+        life: 5.6,
+      });
+    }
+    enemy.spin = (enemy.spin || 0) + opts.turn;
+  }
+}
+
+function patternSweep(state, enemy, step) {
+  patternTide(state, enemy, step, { cycle: 4.2, warn: 1.0, burn: 1.25, shot: 0.86, speed: 86, turn: 0.4 });
+  let sector = state.hazards.find((h) => h.owner === enemy.id && h.kind === "sector");
+  if (!sector) {
+    const target = bossTarget(state);
+    const pos = enemyPos(enemy);
+    const away = target ? Math.atan2(target.y - pos.y, target.x - pos.x) + Math.PI : Math.PI;
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "sector",
+      x: pos.x,
+      y: pos.y,
+      ang: away,
+      half: 0.32,
+      spin: 0.46,
+      warn: 0.75,
+      life: 90,
+      dmg: scaledDmg(enemy, 11),
+      color: enemy.color,
+    });
+    sector = state.hazards[state.hazards.length - 1];
+  }
+  const tideUp = state.hazards.some((h) => h.owner === enemy.id && h.kind === "band");
+  if (tideUp && !enemy.tideHold) {
+    enemy.tideHold = true;
+    const target = bossTarget(state);
+    const pos = enemyPos(enemy);
+    if (target) sector.ang = Math.atan2(target.y - pos.y, target.x - pos.x) + Math.PI;
+  }
+  if (!tideUp) enemy.tideHold = false;
+  sector.spin = tideUp ? 0 : 0.46;
+  sector.dmg = tideUp ? 0 : scaledDmg(enemy, 11);
+  enemy.poolAcc = (enemy.poolAcc || 0) + step;
+  if (enemy.poolAcc < 2.7) return;
+  enemy.poolAcc = 0;
+  const target = bossTarget(state);
+  if (!target) return;
+  const dist = Math.hypot(target.x, target.y);
+  const ang = (dist < 18 ? 0.4 : Math.atan2(target.y, target.x)) + 1.35;
+  const rad = Math.min(ARENA.r - 56, Math.max(78, dist));
+  addHazard(state, {
+    owner: enemy.id,
+    kind: "disk",
+    x: Math.cos(ang) * rad,
+    y: Math.sin(ang) * rad,
+    r: 32,
+    warn: 0.85,
+    life: 1.8,
+    dmg: scaledDmg(enemy, 8),
+    debuff: "poison",
+    power: 0.7,
+    color: enemy.color,
+  });
+}
+
+const BOSS_PATTERNS = {
+  bands: (state, enemy) => patternBands(state, enemy, { cycle: 2.9, warn: 1.0, burn: 1.15, volley: "aimed" }),
+  gap: (state, enemy) => patternBands(state, enemy, { cycle: 2.7, warn: 0.9, burn: 1.0, volley: "gap" }),
+  pulse: (state, enemy) => patternPulse(state, enemy),
+  seals: (state, enemy) => patternSeals(state, enemy),
+  brand: (state, enemy) => patternBrand(state, enemy),
+  blink: (state, enemy) => patternBlink(state, enemy),
+  tide: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 3.35, warn: 1.1, burn: 1.7, shot: 0.8, speed: 88, turn: 0.55 }),
+  ebb: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 2.85, warn: 0.95, burn: 1.4, shot: 0.62, speed: 102, turn: 0.72 }),
+  sweep: (state, enemy, step) => patternSweep(state, enemy, step),
+};
+
+function hazardHits(h, body) {
+  if (!h.dmg) return false;
+  const rad = bodyRadius(body);
+  if (h.kind === "band") {
+    const dist = Math.hypot(body.x, body.y);
+    return dist + rad > h.r0 && dist - rad < h.r1;
+  }
+  if (h.kind === "disk") return Math.hypot(body.x - h.x, body.y - h.y) < h.r + rad;
+  if (h.kind === "wave") return Math.abs(Math.hypot(body.x, body.y) - h.r) < h.half + rad;
+  if (h.kind === "sector") {
+    const dx = body.x - h.x;
+    const dy = body.y - h.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 340 || dist < 24) return false;
+    let a = Math.atan2(dy, dx) - h.ang;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return Math.abs(a) < h.half;
+  }
+  return false;
+}
+
+function stepHazards(state, step) {
+  for (const h of state.hazards) {
+    if (h.kind === "sector") {
+      const enemy = state.enemies[h.owner];
+      if (enemy && enemy.hp > 0) {
+        const pos = enemyPos(enemy);
+        h.x = pos.x;
+        h.y = pos.y;
+      }
+    }
+    if (h.warn > 0) {
+      h.warn -= step;
+      if (h.warn > 0) continue;
+      h.warn = 0;
+    }
+    if (h.kind === "wave") {
+      const u = 1 - h.life / h.life0;
+      h.r = h.r0 + (h.r1 - h.r0) * Math.min(1, Math.max(0, u));
+    }
+    if (h.kind === "sector") h.ang += h.spin * step;
+    h.life -= step;
+    if (h.life <= 0 || h.dmg <= 0) continue;
+    for (const body of state.players) {
+      if (body.dead || body.left || body.hp <= 0 || body.hurt > 0) continue;
+      if (hazardHits(h, body)) hurtPlayer(state, body, h.dmg, h.debuff, h.power);
+    }
+  }
+  state.hazards = state.hazards.filter((h) => h.life > 0 || h.warn > 0);
+}
+
+function stepBoss(state, enemy, step) {
+  const ratio = enemy.hp / enemy.maxHp;
+  let idx = enemy.phases.length - 1;
+  for (let i = 0; i < enemy.phases.length; i++) {
+    if (ratio > enemy.phases[i].until) {
+      idx = i;
+      break;
+    }
+  }
+  if (enemy.pose !== idx) {
+    const changed = enemy.pose !== undefined;
+    enemy.pose = idx;
+    enemy.phase = idx;
+    const move = BOSS_MOVE[enemy.script][idx];
+    enemy.orbit = move.orbit;
+    enemy.gap = move.gap;
+    enemy.slot = -1;
+    enemy.shotDone = false;
+    enemy.shotAcc = 0;
+    enemy.poolAcc = 0;
+    if (changed) {
+      enemy.clock = 0;
+      enemy.warmup = 1.15;
+      state.hazards = state.hazards.filter((h) => h.owner !== enemy.id);
+    }
+  }
+  const slow = enemy.slowUntil > state.t ? 0.38 : 1;
+  if (enemy.script !== "shade2" || enemy.phase < 2) enemy.ang += enemy.orbit * step * slow;
+  if (enemy.warmup > 0) {
+    enemy.warmup -= step;
+    return;
+  }
+  enemy.clock += step;
+  const pattern = enemy.phases[idx].pattern;
+  BOSS_PATTERNS[pattern]?.(state, enemy, step);
+}
+
 export function createCombat({ players, spec, seed, trap }) {
   let s = seed >>> 0;
   const rng = () => {
@@ -426,6 +909,10 @@ export function createCombat({ players, spec, seed, trap }) {
     ang: (i / count) * Math.PI * 2 + 0.4,
     phases: def.phases,
     phase: 0,
+    script: def.script || null,
+    dmgScale: def.dmgScale || 1,
+    clock: 0,
+    slot: -1,
     guns: copyGuns(def.phases ? def.phases[0].guns : def.guns, rng),
     warmup: 1.05 + i * 0.08,
     deadAt: 0,
@@ -469,6 +956,7 @@ export function createCombat({ players, spec, seed, trap }) {
       return body;
     }),
     enemies,
+    hazards: [],
     bullets: [],
     shots: [],
     floats: [],
@@ -619,7 +1107,14 @@ export function createCombat({ players, spec, seed, trap }) {
     }
 
     for (const e of state.enemies) {
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0) {
+        if (e.script) state.hazards = state.hazards.filter((h) => h.owner !== e.id);
+        continue;
+      }
+      if (e.script) {
+        stepBoss(state, e, step);
+        continue;
+      }
       e.ang += e.orbit * step * (e.slowUntil > state.t ? 0.38 : 1);
       if (e.phases) {
         const ratio = e.hp / e.maxHp;
@@ -648,6 +1143,8 @@ export function createCombat({ players, spec, seed, trap }) {
         }
       }
     }
+
+    stepHazards(state, step);
 
     for (const b of state.bullets) {
       b.x += b.vx * step;
@@ -747,7 +1244,10 @@ export function createCombat({ players, spec, seed, trap }) {
         .filter((e) => e.hp > 0 || state.t - e.deadAt < 0.35)
         .map((e) => {
           const pos = enemyPos(e);
-          const flashing = e.hp > 0 && e.guns.some((g) => g.acc > g.every - 0.28 && e.warmup <= 0);
+          const flashing =
+            e.hp > 0 &&
+            ((e.guns || []).some((g) => g.acc > g.every - 0.28 && e.warmup <= 0) ||
+              state.hazards.some((h) => h.owner === e.id && h.dmg > 0 && h.warn > 0 && h.warn < 0.34));
           return {
             id: e.id,
             name: e.name,
@@ -761,6 +1261,21 @@ export function createCombat({ players, spec, seed, trap }) {
             dead: e.hp <= 0,
           };
         }),
+      hazards: state.hazards.map((h) => ({
+        kind: h.kind,
+        x: h.x,
+        y: h.y,
+        r: h.r,
+        r0: h.r0,
+        r1: h.r1,
+        ang: h.ang,
+        half: h.half,
+        warn: h.warn,
+        warn0: h.warn0,
+        life: h.life,
+        dmg: h.dmg,
+        color: h.color,
+      })),
       bullets: state.bullets.map((b) => ({
         x: b.x,
         y: b.y,
@@ -823,6 +1338,20 @@ export function packSnap(view) {
       flash: e.flash ? 1 : 0,
       dead: e.dead ? 1 : 0,
     })),
+    hazards: (view.hazards || []).map((h) => [
+      h.kind,
+      round(h.x),
+      round(h.y),
+      round(h.r),
+      round(h.r0),
+      round(h.r1),
+      Math.round(h.ang * 100) / 100,
+      round(h.half),
+      Math.round(h.warn * 100) / 100,
+      Math.round(h.life * 100) / 100,
+      h.dmg ? 1 : 0,
+      h.color,
+    ]),
     bullets: view.bullets.map((b) => [round(b.x), round(b.y), round(b.vx), round(b.vy), round(b.r), b.debuff || "", b.shape || "core"]),
     shots: view.shots.map((s) => [round(s.x), round(s.y), round(s.vx), round(s.vy), round(s.r), s.color]),
     lasers: view.lasers.map((l) => [round(l.x), round(l.y), Math.round(l.a * 100) / 100, l.color]),
@@ -876,6 +1405,20 @@ export function unpackSnap(snap, meta, roster) {
         dead: !!e.dead,
       };
     }),
+    hazards: (snap.hazards || []).map(([kind, x, y, r, r0, r1, ang, half, warn, life, dmg, color]) => ({
+      kind,
+      x,
+      y,
+      r,
+      r0,
+      r1,
+      ang,
+      half,
+      warn,
+      life,
+      dmg,
+      color,
+    })),
     bullets: (snap.bullets || []).map(([x, y, vx, vy, r, debuff, shape]) => ({
       x,
       y,
