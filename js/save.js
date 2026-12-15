@@ -13,6 +13,7 @@ function fresh() {
     bosses: {},
     sound: true,
     lastClearSeed: 0,
+    seenNote: "",
   };
 }
 
@@ -29,6 +30,7 @@ export function load() {
     profile.clears = raw.clears | 0;
     profile.sound = raw.sound !== false;
     profile.lastClearSeed = raw.lastClearSeed | 0;
+    profile.seenNote = typeof raw.seenNote === "string" ? raw.seenNote : "";
     profile.codex = raw.codex && typeof raw.codex === "object" ? raw.codex : {};
     profile.bosses = raw.bosses && typeof raw.bosses === "object" ? raw.bosses : {};
     for (const slot of Object.keys(profile.equip)) {
