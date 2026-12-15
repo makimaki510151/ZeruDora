@@ -16,7 +16,7 @@ function context() {
   return ctx;
 }
 
-function tone(freq, dur, type, gain) {
+function tone(freq, dur, type, gain, slide) {
   if (!enabled) return;
   const ac = context();
   if (ac.state === "suspended") return;
@@ -25,6 +25,7 @@ function tone(freq, dur, type, gain) {
   const g = ac.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
+  if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slide), t + dur * 0.75);
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   osc.connect(g);
@@ -53,5 +54,12 @@ export const sfx = {
   chest() {
     tone(660, 0.06, "square", 0.03);
     setTimeout(() => tone(880, 0.08, "square", 0.03), 70);
+  },
+  hitSelf() {
+    tone(680, 0.07, "sine", 0.07, 1460);
+  },
+  hitAlly() {
+    tone(392, 0.05, "square", 0.04);
+    tone(247, 0.09, "square", 0.035);
   },
 };

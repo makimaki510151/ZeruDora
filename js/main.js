@@ -31,6 +31,7 @@ import { load, save } from "./save.js";
 import { connectRoom } from "./net.js";
 
 const COLORS = ["#c4493a", "#1f7a68", "#c4923a", "#5c6bb5"];
+const GEAR_ORDER = ["head", "body", "arms", "waist", "legs", "acc"];
 const app = document.querySelector("#app");
 
 const S = {
@@ -64,6 +65,7 @@ const S = {
   remote: new Map(),
   lastInput: 0,
   lastSnap: 0,
+  unsentHits: [],
   notedBoss: "",
   toast: "",
 };
@@ -113,7 +115,7 @@ function party() {
 
 function normalizeStats(stats) {
   const res = { ...baseStats().res, ...(stats?.res || {}) };
-  for (const k of Object.keys(res)) res[k] = Math.max(0, Math.min(80, res[k] | 0));
+  for (const k of Object.keys(res)) res[k] = Math.max(0, Math.min(100, res[k] | 0));
   return {
     atk: stats?.atk || 8,
     maxHp: stats?.maxHp || 100,
@@ -191,6 +193,7 @@ function onEnterPhase() {
     S.snap = null;
     S.prevHp = null;
     S.acc = 0;
+    S.unsentHits = [];
   }
 }
 
@@ -376,9 +379,15 @@ function frame(dt, now) {
     }
     const view = S.sim.view();
     noteCodex(view);
+    const hits = S.sim.takeHits();
+    noteHits(hits);
+    if (hits.length) S.unsentHits.push(...hits);
     if (S.net && now - S.lastSnap > 40) {
       S.lastSnap = now;
-      S.net.send({ t: "snap", snap: packSnap(view) });
+      const snap = packSnap(view);
+      snap.hits = [...new Set(S.unsentHits)];
+      S.unsentHits = [];
+      S.net.send({ t: "snap", snap });
     }
     drawFrame(view, input);
     updateHud(view);
@@ -459,6 +468,28 @@ function noteCodex(view) {
   if (changed) save(S.profile);
   if (S.prevHp != null && me.hp < S.prevHp - 0.5) sfx.hurt();
   S.prevHp = me.hp;
+}
+
+const hitHeard = { self: 0, ally: 0 };
+
+function noteHits(ids) {
+  if (!ids?.length) return;
+  const now = performance.now();
+  const me = selfId();
+  let self = false;
+  let ally = false;
+  for (const id of ids) {
+    if (id === me) self = true;
+    else ally = true;
+  }
+  if (self && now - hitHeard.self > 90) {
+    sfx.hitSelf();
+    hitHeard.self = now;
+  }
+  if (ally && now - hitHeard.ally > 140) {
+    sfx.hitAlly();
+    hitHeard.ally = now;
+  }
 }
 
 function updateHud(view) {
@@ -926,6 +957,7 @@ function onNet(ev) {
     if (ev.data?.t === "snap") {
       S.snap = ev.data.snap;
       S.snapAt = performance.now();
+      if (!amHost()) noteHits(ev.data.snap.hits);
     }
   }
 }
@@ -1046,8 +1078,8 @@ const VIEWS = {
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
         <li>操作は WASD か矢印で移動、マウスで照準、Q と E でも照準を回せる。クリックかスペースで射撃。触れる画面は左で移動、右で照準して撃つ。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
-        <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。</li>
-        <li>防御力はない。被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。</li>
+        <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。同じ効果は一つの装備に2つ、または3つ重なることがある。攻撃の変化はアクセに一つだけ付く。</li>
+        <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>
         <li>階層は5つ。4階層を抜けると、5階層は宝箱だけの宝物庫で、踏破になる。倒れるとその階層の入口に戻る。装備は残る。</li>
         <li>深層の影は別枠の強敵だ。事前の情報はない。ダンジョンで耐性を揃えてから挑むもの。</li>
         <li>マルチは投票で進路を決める。宝箱の中身は各自のもの。倒れた仲間に寄ると助け起こせる。</li>
@@ -1090,13 +1122,10 @@ const VIEWS = {
       ${S.net ? `<ul class="roster compact">${members.map((m) => `<li><i style="background:${esc(m.color)}"></i>${esc(m.name)}${m.host ? " ・ 主" : ""}${m.ready ? " ・ 準備" : ""}</li>`).join("")}</ul>` : ""}
       <div class="hub-grid">
         <div>
-          <div class="doll">
-            ${SLOTS.map((slot) => {
-              const item = S.profile.equip[slot];
-              return `<button type="button" class="slot slot-${slot}" data-act="focus-slot" data-slot="${slot}"><small>${SLOT_LABEL[slot]}</small><b>${item ? esc(item.name) : "空"}</b></button>`;
-            }).join("")}
-          </div>
-          ${S.focus ? focusHtml() : ""}
+          <h3>装備</h3>
+          <ul class="gear-list">
+            ${GEAR_ORDER.map((slot) => gearRow(slot)).join("")}
+          </ul>
         </div>
         <div>
           <ul class="stats">
@@ -1108,13 +1137,13 @@ const VIEWS = {
           <ul class="resists">
             ${DEBUFFS.map((d) => `<li style="--c:${d.color}"><span>${d.name}</span><div class="track"><div style="width:${stats.res[d.id]}%"></div></div><em>${stats.res[d.id]}%</em></li>`).join("")}
           </ul>
-          <p class="fine">踏破 ${S.profile.clears} 回。耐性は80%で頭打ち。防御力はない。</p>
+          <p class="fine">踏破 ${S.profile.clears} 回。耐性は100%で頭打ち。</p>
         </div>
       </div>
       <h3>持ち物 ${S.profile.stash.length}/16</h3>
-      <div class="stash">
-        ${S.profile.stash.map((item, i) => `<button type="button" data-act="stash" data-i="${i}"><small>${SLOT_LABEL[item.slot]} ${esc(tierMark(item.tier))}</small>${esc(item.name)}</button>`).join("") || `<p class="muted">まだない。宝箱から入る。</p>`}
-      </div>
+      <ul class="stash-list">
+        ${S.profile.stash.map((item, i) => stashRow(item, i)).join("") || `<li class="empty-row"><p class="muted">まだない。宝箱から入る。</p></li>`}
+      </ul>
       <p class="fine">深層の影に説明書きはない。ダンジョンで耐性を積んでからでないと、話にならない。</p>
     </section>`;
   },
@@ -1203,7 +1232,7 @@ const VIEWS = {
     return `<section class="sheet loot-sheet">
       <p class="kicker">${esc(S.run.loot?.title || "宝箱")} ${S.lootIndex + 1} / ${chests.length}</p>
       <h2>${esc(tierMark(item.tier))}の品</h2>
-      ${itemCard(item)}
+      ${offerHtml(item)}
       <div class="row">
         <button class="primary" type="button" data-act="equip-loot">${overflow ? "装備する（今のは消える）" : "装備する"}</button>
         <button type="button" data-act="stash-loot" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button>
@@ -1220,7 +1249,7 @@ const VIEWS = {
         ? `<p>${esc(S.personal.text)}</p><button class="primary" type="button" data-act="ack">先へ</button>`
         : `<button class="primary" type="button" data-act="grind">磨く</button>`;
     } else if ((kind === "trade" || (kind === "gamble" && S.personal?.gamble === "win")) && S.personal?.item && !S.personal.taken) {
-      extra = `${itemCard(S.personal.item)}<div class="row"><button class="primary" type="button" data-act="equip-personal">装備する</button><button type="button" data-act="stash-personal" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button><button type="button" data-act="ack">いらない</button></div>`;
+      extra = `${offerHtml(S.personal.item)}<div class="row"><button class="primary" type="button" data-act="equip-personal">装備する</button><button type="button" data-act="stash-personal" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button><button type="button" data-act="ack">いらない</button></div>`;
     } else if (kind === "gamble" && S.personal?.gamble === "lose") {
       extra = `<p>牙が当たった。体力が減っている。</p><button class="primary" type="button" data-act="ack">耐える</button>`;
     } else {
@@ -1273,33 +1302,77 @@ function storyCopy(kind) {
   return { title: "出来事", body: "" };
 }
 
-function itemCard(item) {
-  const before = computeStats(S.profile.equip);
-  const hypo = { ...S.profile.equip, [item.slot]: item };
-  const after = computeStats(hypo);
-  const diffs = [];
-  if (before.atk !== after.atk) diffs.push(`攻撃力 ${before.atk} → ${after.atk}`);
-  if (before.maxHp !== after.maxHp) diffs.push(`体力 ${before.maxHp} → ${after.maxHp}`);
-  if (before.spd !== after.spd) diffs.push(`移動 ${movePercent(before.spd)}% → ${movePercent(after.spd)}%`);
-  if (before.skill !== after.skill) diffs.push(`攻撃 ${skillInfo(before.skill).name} → ${skillInfo(after.skill).name}`);
-  for (const d of DEBUFFS) {
-    if (before.res[d.id] !== after.res[d.id]) diffs.push(`${d.name}耐性 ${before.res[d.id]}% → ${after.res[d.id]}%`);
+function effectItems(item) {
+  return item.effects.map((ef) => `<li>${esc(effectText(ef))}</li>`).join("");
+}
+
+function gearRow(slot) {
+  const item = S.profile.equip[slot];
+  const full = S.profile.stash.length >= 16;
+  const action = item
+    ? `<button type="button" data-act="unequip" data-slot="${slot}" ${full ? "disabled" : ""}>${full ? "持ち物がいっぱい" : "外す"}</button>`
+    : "";
+  return `<li class="${item ? `tier-${item.tier}` : "empty-row"}">
+    <div>
+      <span class="gear-slot">${esc(SLOT_LABEL[slot])}</span>
+      ${item ? `<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small><ul class="gear-fx">${effectItems(item)}</ul>` : `<b class="muted">空</b>`}
+    </div>
+    ${action}
+  </li>`;
+}
+
+function stashRow(item, index) {
+  const worn = S.profile.equip[item.slot];
+  return `<li class="tier-${item.tier}">
+    <div>
+      <span class="gear-slot">${esc(SLOT_LABEL[item.slot])}</span>
+      <b>${esc(item.name)}</b>
+      <small>${esc(tierMark(item.tier))}</small>
+      <ul class="gear-fx">${effectItems(item)}</ul>
+      ${worn ? `<p class="fine">いまの${esc(SLOT_LABEL[item.slot])}は ${esc(worn.name)}</p>` : ""}
+    </div>
+    <button type="button" data-act="stash" data-i="${index}">${worn ? "入れ替える" : "装備する"}</button>
+  </li>`;
+}
+
+function offerPiece(item, title) {
+  if (!item) {
+    return `<article class="item empty"><p class="kicker">${esc(title)}</p><h3>空</h3><p class="fine">この部位には何もついていない。</p></article>`;
   }
-  const current = S.profile.equip[item.slot];
   return `<article class="item tier-${item.tier}">
-    <p class="kicker">${esc(SLOT_LABEL[item.slot])} ・ ${esc(tierMark(item.tier))}</p>
+    <p class="kicker">${esc(title)} ・ ${esc(SLOT_LABEL[item.slot])} ・ ${esc(tierMark(item.tier))}</p>
     <h3>${esc(item.name)}</h3>
-    <ul>${item.effects.map((ef) => `<li>${esc(effectText(ef))}</li>`).join("")}</ul>
-    ${current ? `<p class="fine">今の${esc(SLOT_LABEL[item.slot])}：${esc(current.name)}</p>` : `<p class="fine">この部位は空いている。</p>`}
-    ${diffs.length ? `<ul class="diffs">${diffs.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+    <ul class="gear-fx">${effectItems(item)}</ul>
   </article>`;
 }
 
-function focusHtml() {
-  const slot = S.focus;
-  const item = S.profile.equip[slot];
-  if (!item) return `<p class="fine">${SLOT_LABEL[slot]}は空。</p>`;
-  return `<article class="item"><h3>${esc(item.name)}</h3><ul>${item.effects.map((ef) => `<li>${esc(effectText(ef))}</li>`).join("")}</ul><button type="button" data-act="unequip" data-slot="${slot}">外して持ち物へ</button></article>`;
+function offerHtml(item) {
+  const before = computeStats(S.profile.equip);
+  const after = computeStats({ ...S.profile.equip, [item.slot]: item });
+  const rows = [
+    ["攻撃力", String(before.atk), String(after.atk)],
+    ["体力", String(before.maxHp), String(after.maxHp)],
+    ["移動速度", `${movePercent(before.spd)}%`, `${movePercent(after.spd)}%`],
+    ["攻撃", skillInfo(before.skill).name, skillInfo(after.skill).name],
+    ...DEBUFFS.map((d) => [`${d.name}耐性`, `${before.res[d.id]}%`, `${after.res[d.id]}%`]),
+  ];
+  const board = rows
+    .map(([label, now, next]) => {
+      const changed = now !== next;
+      return `<div class="statrow${changed ? " changed" : ""}"><span>${esc(label)}</span><b>${esc(now)}</b><b>${esc(next)}</b></div>`;
+    })
+    .join("");
+  return `<section class="offer">
+    <h3>ステータス</h3>
+    <div class="statboard">
+      <div class="statboard-head"><span></span><b>いま</b><b>装備したら</b></div>
+      ${board}
+    </div>
+    <div class="compare">
+      ${offerPiece(S.profile.equip[item.slot], "いまの装備")}
+      ${offerPiece(item, "手に入れた装備")}
+    </div>
+  </section>`;
 }
 
 const ACT = {
@@ -1383,7 +1456,6 @@ const ACT = {
   },
   "to-hub"() {
     S.screen = "hub";
-    S.focus = null;
     paint();
   },
   codex() {
@@ -1394,10 +1466,6 @@ const ACT = {
     S.profile.sound = !S.profile.sound;
     setEnabled(S.profile.sound);
     save(S.profile);
-    paint();
-  },
-  "focus-slot"(b) {
-    S.focus = S.focus === b.dataset.slot ? null : b.dataset.slot;
     paint();
   },
   unequip(b) {
