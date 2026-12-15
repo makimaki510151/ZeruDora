@@ -443,19 +443,6 @@ export function draw(ctx, view, opt = {}) {
     ctx.globalAlpha = 1;
   }
 
-  const me = (view.players || []).find((p) => p.id === opt.localId);
-  const blind = me?.debuffs?.blind?.potency || 0;
-  if (me && blind > 0.05 && !me.dead) {
-    const px = opt.ghost ? ARENA.cx + opt.ghost.x : ARENA.cx + me.x;
-    const py = opt.ghost ? ARENA.cy + opt.ghost.y : ARENA.cy + me.y;
-    const radius = 30 + 240 * (1 - Math.min(1, blind));
-    ctx.fillStyle = `rgba(5, 4, 3, ${0.45 + blind * 0.45})`;
-    ctx.beginPath();
-    ctx.rect(0, 0, w, h);
-    ctx.arc(px, py, radius, 0, Math.PI * 2, true);
-    ctx.fill("evenodd");
-  }
-
   if (view.t < 1.7 && view.name) {
     ctx.fillStyle = "rgba(12,10,8,0.55)";
     ctx.fillRect(w / 2 - 180, 14, 360, 40);
@@ -465,6 +452,19 @@ export function draw(ctx, view, opt = {}) {
     ctx.fillText(view.name, w / 2, 41);
   }
   ctx.restore();
+  const me = (view.players || []).find((p) => p.id === opt.localId);
+  const blind = me?.debuffs?.blind?.potency || 0;
+  if (me && blind > 0.05 && !me.dead && !me.left) {
+    const gx = opt.ghost ? opt.ghost.x : me.x;
+    const gy = opt.ghost ? opt.ghost.y : me.y;
+    const [px, py] = world(gx, gy);
+    const sight = 124;
+    ctx.fillStyle = "#050403";
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.arc(px, py, sight, 0, Math.PI * 2, true);
+    ctx.fill("evenodd");
+  }
 }
 
 export function resizeCanvas(canvas) {

@@ -95,9 +95,10 @@ function applyDebuff(body, id, power) {
   const pot = potencyOf(power, body.stats?.res?.[id] || 0);
   if (pot < 0.04) return;
   const prev = body.debuffs[id];
+  const dur = id === "blind" ? 1.4 + 4.4 * Math.min(1, pot) : 4.8;
   body.debuffs[id] = {
     potency: Math.max(prev?.potency || 0, pot),
-    time: Math.max(prev?.time || 0, 4.8),
+    time: Math.max(prev?.time || 0, dur),
   };
 }
 
@@ -451,7 +452,39 @@ function spawnBullet(state, x, y, ang, opt) {
     color: opt.debuff ? null : "#f4efe4",
     shape: opt.debuff || "core",
   });
-  if (state.bullets.length > 260) state.bullets.splice(0, state.bullets.length - 260);
+  if (state.bullets.length > 420) state.bullets.splice(0, state.bullets.length - 420);
+}
+
+function debuffCurtain(state, enemy, step, opts) {
+  if (!opts || enemy.clock < (opts.delay || 0)) return;
+  enemy.veilAcc = (enemy.veilAcc || 0) + step;
+  if (enemy.veilAcc < opts.every) return;
+  enemy.veilAcc -= opts.every;
+  const shot = {
+    speed: opts.speed,
+    dmg: 0,
+    r: opts.r || 5,
+    debuff: opts.debuff,
+    power: opts.power,
+    life: opts.life || 6.2,
+  };
+  if (opts.kind === "fan") {
+    aimedShot(state, enemy, { ...shot, n: opts.n, spread: opts.spread });
+    return;
+  }
+  const count = opts.n;
+  const gapAt = enemy.veilSpin || 0;
+  const gap = opts.gap || 0.45;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + gapAt * 0.15;
+    let d = a - gapAt;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) < gap / 2) continue;
+    const rad = ARENA.r - 8;
+    spawnBullet(state, Math.cos(a) * rad, Math.sin(a) * rad, a + Math.PI, shot);
+  }
+  enemy.veilSpin = gapAt + (opts.turn || 0.32);
 }
 
 function addHazard(state, h) {
@@ -531,7 +564,7 @@ function farDisks(state, enemy, target, count) {
   }
 }
 
-function patternBands(state, enemy, opts) {
+function patternBands(state, enemy, step, opts) {
   const slot = Math.floor(enemy.clock / opts.cycle);
   const t = enemy.clock - slot * opts.cycle;
   if (enemy.slot !== slot) {
@@ -563,9 +596,10 @@ function patternBands(state, enemy, opts) {
       });
     }
   }
+  debuffCurtain(state, enemy, step, opts.curtain);
 }
 
-function patternPulse(state, enemy) {
+function patternPulse(state, enemy, step) {
   const cycle = 3.6;
   const slot = Math.floor(enemy.clock / cycle);
   const t = enemy.clock - slot * cycle;
@@ -597,9 +631,34 @@ function patternPulse(state, enemy) {
       power: 0.45,
     });
   }
+  debuffCurtain(state, enemy, step, {
+    kind: "ring",
+    every: 0.72,
+    n: 26,
+    gap: 0.36,
+    turn: 0.4,
+    speed: 88,
+    debuff: "blind",
+    power: 1,
+    delay: 0.4,
+    r: 4.5,
+  });
 }
 
-function patternSeals(state, enemy) {
+const SHADE2_CURTAIN = {
+  kind: "fan",
+  every: 0.46,
+  n: 9,
+  spread: 0.24,
+  speed: 132,
+  debuff: "confuse",
+  power: 0.7,
+  delay: 0.55,
+  r: 5,
+  life: 5.4,
+};
+
+function patternSeals(state, enemy, step) {
   const cycle = 2.65;
   const slot = Math.floor(enemy.clock / cycle);
   const t = enemy.clock - slot * cycle;
@@ -620,9 +679,10 @@ function patternSeals(state, enemy) {
       power: 0.8,
     });
   }
+  debuffCurtain(state, enemy, step, SHADE2_CURTAIN);
 }
 
-function patternBrand(state, enemy) {
+function patternBrand(state, enemy, step) {
   const cycle = 3.15;
   const slot = Math.floor(enemy.clock / cycle);
   const t = enemy.clock - slot * cycle;
@@ -655,9 +715,10 @@ function patternBrand(state, enemy) {
       power: 0.8,
     });
   }
+  debuffCurtain(state, enemy, step, SHADE2_CURTAIN);
 }
 
-function patternBlink(state, enemy) {
+function patternBlink(state, enemy, step) {
   const cycle = 3.35;
   const slot = Math.floor(enemy.clock / cycle);
   const t = enemy.clock - slot * cycle;
@@ -693,6 +754,7 @@ function patternBlink(state, enemy) {
       power: 0.34,
     });
   }
+  debuffCurtain(state, enemy, step, SHADE2_CURTAIN);
 }
 
 function patternTide(state, enemy, step, opts) {
@@ -715,15 +777,16 @@ function patternTide(state, enemy, step, opts) {
   if (enemy.clock > 1.25 && enemy.shotAcc >= opts.shot) {
     enemy.shotAcc = 0;
     const pos = enemyPos(enemy);
-    const n = 2;
+    const n = opts.n || 2;
+    const dmg = opts.bulletDmg == null ? scaledDmg(enemy, 9) : opts.bulletDmg;
     for (let i = 0; i < n; i++) {
       spawnBullet(state, pos.x, pos.y, (enemy.spin || 0) + (i * Math.PI * 2) / n, {
         speed: opts.speed,
-        dmg: scaledDmg(enemy, 9),
-        r: 6,
+        dmg,
+        r: opts.r || 5,
         debuff: "blind",
-        power: 0.42,
-        life: 5.6,
+        power: opts.blind ?? 0.42,
+        life: 5.8,
       });
     }
     enemy.spin = (enemy.spin || 0) + opts.turn;
@@ -731,7 +794,7 @@ function patternTide(state, enemy, step, opts) {
 }
 
 function patternSweep(state, enemy, step) {
-  patternTide(state, enemy, step, { cycle: 4.2, warn: 1.0, burn: 1.25, shot: 0.86, speed: 86, turn: 0.4 });
+  patternTide(state, enemy, step, { cycle: 4.2, warn: 1.0, burn: 1.25, shot: 0.4, speed: 92, turn: 0.36, n: 8, bulletDmg: 0, blind: 1, r: 4.5 });
   let sector = state.hazards.find((h) => h.owner === enemy.id && h.kind === "sector");
   if (!sector) {
     const target = bossTarget(state);
@@ -785,15 +848,28 @@ function patternSweep(state, enemy, step) {
   });
 }
 
+const SHADE1_CURTAIN = {
+  kind: "ring",
+  every: 0.95,
+  n: 24,
+  gap: 0.42,
+  turn: 0.34,
+  speed: 74,
+  debuff: "blind",
+  power: 1,
+  delay: 0.45,
+  r: 4.5,
+};
+
 const BOSS_PATTERNS = {
-  bands: (state, enemy) => patternBands(state, enemy, { cycle: 2.9, warn: 1.0, burn: 1.15, volley: "aimed" }),
-  gap: (state, enemy) => patternBands(state, enemy, { cycle: 2.7, warn: 0.9, burn: 1.0, volley: "gap" }),
-  pulse: (state, enemy) => patternPulse(state, enemy),
-  seals: (state, enemy) => patternSeals(state, enemy),
-  brand: (state, enemy) => patternBrand(state, enemy),
-  blink: (state, enemy) => patternBlink(state, enemy),
-  tide: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 3.35, warn: 1.1, burn: 1.7, shot: 0.8, speed: 88, turn: 0.55 }),
-  ebb: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 2.85, warn: 0.95, burn: 1.4, shot: 0.62, speed: 102, turn: 0.72 }),
+  bands: (state, enemy, step) => patternBands(state, enemy, step, { cycle: 2.9, warn: 1.0, burn: 1.15, volley: "aimed", curtain: SHADE1_CURTAIN }),
+  gap: (state, enemy, step) => patternBands(state, enemy, step, { cycle: 2.7, warn: 0.9, burn: 1.0, volley: "gap", curtain: { ...SHADE1_CURTAIN, every: 0.8, gap: 0.34, n: 28 } }),
+  pulse: (state, enemy, step) => patternPulse(state, enemy, step),
+  seals: (state, enemy, step) => patternSeals(state, enemy, step),
+  brand: (state, enemy, step) => patternBrand(state, enemy, step),
+  blink: (state, enemy, step) => patternBlink(state, enemy, step),
+  tide: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 3.35, warn: 1.1, burn: 1.7, shot: 0.42, speed: 96, turn: 0.38, n: 7, bulletDmg: 0, blind: 1, r: 4.5 }),
+  ebb: (state, enemy, step) => patternTide(state, enemy, step, { cycle: 2.85, warn: 0.95, burn: 1.4, shot: 0.32, speed: 112, turn: 0.5, n: 9, bulletDmg: 0, blind: 1.05, r: 4.5 }),
   sweep: (state, enemy, step) => patternSweep(state, enemy, step),
 };
 
@@ -869,6 +945,8 @@ function stepBoss(state, enemy, step) {
     enemy.shotDone = false;
     enemy.shotAcc = 0;
     enemy.poolAcc = 0;
+    enemy.veilAcc = 0;
+    enemy.veilSpin = 0;
     if (changed) {
       enemy.clock = 0;
       enemy.warmup = 1.15;

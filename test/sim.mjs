@@ -216,9 +216,21 @@ for (const boss of BOSSES) {
   check("shade2 uses floor seals", seals.first.some((h) => h.kind === "disk"));
   check("shade3 tide opens on the rim", tide.first.some((h) => h.kind === "band" && h.r0 >= 120 && h.r1 > 200));
   const later = watchBoss(BOSSES[2], 3.4);
-  check("shade3 spirals instead of aiming", later.bullets.length > 0);
-  const aimed = watchBoss(BOSSES[0], 2.6);
-  check("shade1 waits to shoot", aimed.bullets.length === 0);
+  const mist = later.bullets.filter((b) => b.dmg === 0 && b.debuff === "blind");
+  check("shade3 curtain is thick and harmless", mist.length >= 8);
+  const aimed = watchBoss(BOSSES[0], 2.7);
+  const veil = aimed.bullets.filter((b) => b.dmg === 0 && b.debuff === "blind");
+  check("shade1 curtain has no damage", veil.length >= 12 && aimed.bullets.every((b) => b.dmg === 0));
+  const fan = watchBoss(BOSSES[1], 2.4);
+  const curses = fan.bullets.filter((b) => b.dmg === 0 && b.debuff === "confuse");
+  check("shade2 curtain is a harmless confuse fan", curses.length >= 9);
+}
+{
+  const fight = realizeFight(BOSSES[0], 1, 1, 1);
+  check("boss hp is quadrupled", fight.enemies[0].hp === Math.round(3400 * (0.62 + 0.42) * 4));
+  const floor = realizeFight(rollFight(1, false, mulberry32(1)), 1, 1, 1);
+  const base = ENEMIES[floor.enemies[0].tid].hp;
+  check("floor enemy hp is quadrupled", floor.enemies[0].hp === base * 4);
 }
 {
   const c = createCombat({
@@ -393,7 +405,7 @@ check("bomb direct hits hard", bombed[0] > 55);
 }
 
 function hazardEscape(h, p) {
-  if (!h.dmg || h.warn > 0.7) return null;
+  if (!h.dmg || h.warn > 1.05) return null;
   const rad = 14;
   if (h.kind === "band") {
     const dist = Math.hypot(p.x, p.y);
@@ -438,15 +450,22 @@ function hazardEscape(h, p) {
   return null;
 }
 
-function bot(fightSpec, playerStats, seconds) {
+function bot(fightSpec, playerStats, seconds, party = 1) {
   const c = createCombat({
-    players: [{ id: "p", name: "bot", color: "#c4493a", stats: playerStats, hp: playerStats.maxHp }],
+    players: Array.from({ length: party }, (_, i) => ({
+      id: "p" + i,
+      name: "bot",
+      color: "#c4493a",
+      stats: playerStats,
+      hp: playerStats.maxHp,
+    })),
     spec: fightSpec,
     seed: 11,
   });
   let t = 0;
   while (!c.state.result && t < seconds) {
-    const p = c.state.players[0];
+    for (const p of c.state.players) {
+      if (p.dead || p.left || p.hp <= 0) continue;
     let mx = 0;
     let my = 0;
     let flee = null;
@@ -458,6 +477,7 @@ function bot(fightSpec, playerStats, seconds) {
     let nearest = null;
     let nd = 1e9;
     for (const b of c.state.bullets) {
+      if (b.dmg <= 0) continue;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
       if (d < nd) {
         nd = d;
@@ -498,13 +518,14 @@ function bot(fightSpec, playerStats, seconds) {
         aim = Math.atan2(ay - p.y, ax - p.x);
       }
     }
-    c.setInput("p", { mx, my, aim, fire: true });
+      c.setInput(p.id, { mx, my, aim, fire: true });
+    }
     c.tick(1 / 60);
     t += 1 / 60;
   }
   return {
     result: c.state.result,
-    hp: Math.round(c.state.players[0].hp),
+    hp: Math.round(Math.max(...c.state.players.map((p) => p.hp))),
     t: Math.round(t * 10) / 10,
     left: c.state.enemies.map((e) => Math.ceil(e.hp)),
   };
@@ -521,21 +542,25 @@ const armed = {
 };
 const f1 = realizeFight(rollFight(1, false, mulberry32(3)), 1, 1, 1);
 const f4 = realizeFight(rollFight(4, true, mulberry32(8)), 4, 1, 1);
+const f4party = realizeFight(rollFight(4, true, mulberry32(8)), 4, 4, 1);
 const r1 = bot(f1, naked, 40);
 const r4n = bot(f4, naked, 45);
-const r4g = bot(f4, armed, 50);
+const r4solo = bot(f4, armed, 50);
+const r4g = bot(f4party, armed, 70, 4);
 console.log("floor1", f1.name, r1);
 console.log("floor4 elite naked", r4n);
-console.log("floor4 elite geared", r4g);
-const bossRuns = BOSSES.map((boss) => bot(realizeFight(boss, 1, 1, 1), armed, 110));
+console.log("floor4 elite solo geared", r4solo);
+console.log("floor4 elite party", r4g);
+const bossRuns = BOSSES.map((boss) => bot(realizeFight(boss, 1, 4, 1), armed, 210, 4));
 const nakedBoss = bot(realizeFight(BOSSES[0], 1, 1, 1), naked, 40);
-bossRuns.forEach((run, i) => console.log(`boss${i + 1} geared`, run));
+bossRuns.forEach((run, i) => console.log(`boss${i + 1} party`, run));
 console.log("boss1 naked", nakedBoss);
 check("floor1 clearable", r1.result === "win");
 check("floor4 naked does not clear", r4n.result !== "win");
-check("prepared floor4 clears", r4g.result === "win");
+check("solo geared does not clear floor4 in a short fight", r4solo.result !== "win");
+check("prepared party clears floor4", r4g.result === "win");
 check("unprepared boss does not fall", nakedBoss.result !== "win");
-bossRuns.forEach((run, i) => check(`prepared boss${i + 1} clears`, run.result === "win" && run.hp > 0));
+bossRuns.forEach((run, i) => check(`prepared party clears boss${i + 1}`, run.result === "win" && run.hp > 0));
 
 if (failed) {
   console.error(failed, "failed");
