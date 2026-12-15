@@ -124,6 +124,16 @@ check("res clamps at 100", computeStats(stacked).res.poison === 100);
 check("full resist blocks", resistFactor(100) === 0);
 check("partial resist", resistFactor(75) === 0.25);
 
+let springs = 0;
+for (let s = 1; s <= 30; s++) {
+  for (const floor of generateDungeon(s).floors) {
+    for (const row of floor) {
+      for (const node of row) if (node.type === "spring") springs += 1;
+    }
+  }
+}
+check("springs show up on forks", springs > 0);
+
 const d1 = generateDungeon(42);
 const d2 = generateDungeon(42);
 check("stable dungeon", JSON.stringify(d1) === JSON.stringify(d2));
@@ -133,7 +143,8 @@ d1.floors.forEach((floor, i) => {
   for (const row of floor) {
     check("three choices", row.length === 3);
     for (const node of row) {
-      check("known type", ["battle", "elite", "box1", "box2", "box3", "event", "mystery"].includes(node.type));
+      check("known type", ["battle", "elite", "box1", "box2", "box3", "event", "mystery", "spring"].includes(node.type));
+      if (node.type === "spring") check("spring is a fountain", node.event === "fountain" && node.label === "癒しの泉" && !node.fight);
       if (node.type === "battle") check("normal chests", node.chests.length >= 1 && node.chests.length <= 2);
       if (node.type === "elite") check("elite chests", node.chests.length >= 2 && node.chests.length <= 4);
       if (node.type === "box1" || node.type === "box2" || node.type === "box3") check("one box", node.chests.length === 1);

@@ -238,6 +238,7 @@ function showPhase() {
 }
 
 function paint() {
+  if (S.screen !== "hub") S.dropAsk = null;
   if (S.screen !== "combat") stopLoop();
   const html = VIEWS[S.screen]?.() || "";
   app.innerHTML = html;
@@ -597,7 +598,7 @@ function commitChoice(index) {
 function openNode(node) {
   if (node.type === "battle" || node.type === "elite") beginCombat(node.fight, node.chests);
   else if (node.type === "box1" || node.type === "box2" || node.type === "box3") beginLoot(node.label, node.chests, false);
-  else if (node.type === "event") beginStory(node.event);
+  else if (node.type === "event" || node.type === "spring") beginStory(node.event);
   else if (node.type === "mystery") openMystery(node.mystery);
 }
 
@@ -700,6 +701,7 @@ function applyStoryEffects() {
   if (S.hostFx === key) return;
   S.hostFx = key;
   if (kind === "spring") healAll(0.45);
+  if (kind === "fountain") healAll(0.7);
   if (kind === "purify") {
     S.run.trap = null;
     healAll(0.2);
@@ -1083,7 +1085,8 @@ const VIEWS = {
     return `<section class="sheet">
       <header class="sheet-head"><h2>遊び方</h2></header>
       <div class="sheet-scroll"><ul class="help">
-        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、イベント、謎。種類は入る前に見える。</li>
+        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、癒しの泉、イベント、謎。種類は入る前に見える。泉は最大体力の七割を戻す。</li>
+        <li>自分の体力は、自分の姿を見れば分かる。体の満ち方と、周りの環が残りの体力。</li>
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
         <li>操作は WASD か矢印で移動、マウスで照準、Q と E でも照準を回せる。クリックかスペースで射撃。触れる画面は左で移動、右で照準して撃つ。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
@@ -1335,6 +1338,7 @@ function storyCopy(kind) {
     const name = DEBUFF_BY_ID[S.run.story?.debuff]?.name || "変調";
     return { title: "罠だった", body: `${name}の棘が刺さった。体力が減り、次の戦闘の最初だけそれが残る。` };
   }
+  if (kind === "fountain") return { title: "癒しの泉", body: "分かれた道の先に冷たい水が湧いている。最大体力の七割が戻る。" };
   if (kind === "mheal") return { title: "隠れた泉", body: "謎の先に水があった。体力が戻る。" };
   if (kind === "mbless") return { title: "攻撃の祝福", body: "この階層のあいだ、攻撃が強くなる。" };
   return { title: "出来事", body: "" };
@@ -1369,7 +1373,10 @@ function stashRow(item, index) {
       <ul class="gear-fx">${effectItems(item)}</ul>
       ${worn ? `<p class="fine">いまの${esc(SLOT_LABEL[item.slot])}は ${esc(worn.name)}</p>` : ""}
     </div>
-    <button type="button" data-act="stash" data-i="${index}">${worn ? "入れ替える" : "装備する"}</button>
+    <div class="stash-actions">
+      <button type="button" data-act="stash" data-i="${index}">${worn ? "入れ替える" : "装備する"}</button>
+      <button class="danger" type="button" data-act="drop-stash" data-i="${index}">${S.dropAsk === index ? "消す" : "捨てる"}</button>
+    </div>
   </li>`;
 }
 
@@ -1519,6 +1526,7 @@ const ACT = {
   stash(b) {
     const index = Number(b.dataset.i);
     const item = S.profile.stash[index];
+    S.dropAsk = null;
     if (!item) return;
     const prev = S.profile.equip[item.slot];
     S.profile.equip[item.slot] = item;
@@ -1527,6 +1535,19 @@ const ACT = {
     save(S.profile);
     publishPresence();
     sfx.click();
+    paint();
+  },
+  "drop-stash"(b) {
+    const index = Number(b.dataset.i);
+    if (!S.profile.stash[index]) return;
+    if (S.dropAsk !== index) {
+      S.dropAsk = index;
+      paint();
+      return;
+    }
+    S.profile.stash.splice(index, 1);
+    S.dropAsk = null;
+    save(S.profile);
     paint();
   },
   "fight-boss"(b) {

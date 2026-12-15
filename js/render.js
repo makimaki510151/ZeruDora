@@ -172,21 +172,54 @@ function drawEnemy(ctx, e) {
   }
 }
 
-function drawPlayer(ctx, p, radius) {
+function drawPlayer(ctx, p, radius, self) {
   const [x, y] = world(p.x, p.y);
+  const ratio = p.maxHp ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0;
   ctx.save();
   ctx.translate(x, y);
   if (p.dead || p.left) ctx.globalAlpha = 0.35;
-  ctx.fillStyle = p.hp > 0 ? p.color : "#6b645b";
-  ctx.beginPath();
-  ctx.arc(0, 0, p.hp > 0 ? radius : 8, 0, Math.PI * 2);
-  ctx.fill();
+  if (self && p.hp > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "#241c16";
+    ctx.fillRect(-radius - 1, -radius - 1, radius * 2 + 2, radius * 2 + 2);
+    ctx.fillStyle = ratio > 0.35 ? p.color : "#c4493a";
+    const fill = radius * 2 * ratio;
+    ctx.fillRect(-radius - 1, radius - fill, radius * 2 + 2, fill);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = p.hp > 0 ? p.color : "#6b645b";
+    ctx.beginPath();
+    ctx.arc(0, 0, p.hp > 0 ? radius : 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.strokeStyle = "#f6efe2";
   ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, p.hp > 0 ? radius : 8, 0, Math.PI * 2);
   ctx.stroke();
+  if (self && p.hp > 0) {
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(12,10,8,0.72)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = ratio > 0.35 ? "#e6d3a4" : "#c4493a";
+    ctx.lineWidth = 4;
+    if (ratio >= 0.999) ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
+    else ctx.arc(0, 0, radius + 7, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2);
+    ctx.stroke();
+  }
   if (p.hp > 0) {
     const aim = p.aim || 0;
     ctx.beginPath();
+    ctx.strokeStyle = "#f6efe2";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "butt";
     ctx.moveTo(Math.cos(aim) * 6, Math.sin(aim) * 6);
     ctx.lineTo(Math.cos(aim) * (radius + 10), Math.sin(aim) * (radius + 10));
     ctx.stroke();
@@ -309,7 +342,7 @@ export function draw(ctx, view, opt = {}) {
       ? { ...p, x: opt.ghost.x, y: opt.ghost.y, aim: opt.aim ?? p.aim }
       : p;
     const radius = local && opt.ghostRadius ? opt.ghostRadius : 11;
-    if (!body.left) drawPlayer(ctx, body, radius);
+    if (!body.left) drawPlayer(ctx, body, radius, body.id === opt.localId);
   }
 
   for (const f of view.floats || []) {
