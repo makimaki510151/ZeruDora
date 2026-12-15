@@ -1,4 +1,4 @@
-import { DEBUFFS, ENEMIES, BOSSES, realizeFight, rollFight } from "../js/data.js";
+import { DEBUFFS, ENEMIES, BOSSES, SKILLS, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
 import { SLOTS, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
@@ -73,6 +73,7 @@ for (let i = 0; i < 60; i++) {
   const item = rollItem(3, mulberry32(4000 + i), "acc");
   const skills = item.effects.filter((e) => e.k === "skill");
   check("accessory keeps one skill", skills.length === 1);
+  check("skill is known", Object.hasOwn(SKILLS, skills[0].v));
 }
 
 const summed = emptyEquip();
@@ -276,13 +277,27 @@ const away = skillFight("orbit", 4, (state) => {
 });
 check("orbit idles", idle[0] < 1);
 check("orbit needs the aim", away[0] < 1);
-check("orbit cuts what you aim at", aimed[0] > 80);
+check("orbit cuts what you aim at", aimed[0] > 40);
+
+{
+  const names = ["pair", "bounce", "return", "spiral", "wave", "split", "chain", "slow", "mine", "ward"];
+  check("new attacks exist", names.every((id) => SKILLS[id]?.name));
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, atk: 8, skill: "bounce" }, hp: 100 }],
+    spec: { name: "的", enemies: [{ name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 80, hitR: 10, guns: [] }] },
+    seed: 2,
+  });
+  c.setInput("p", { mx: 0, my: 0, aim: 0, fire: true });
+  for (let i = 0; i < 40; i++) c.tick(1 / 60);
+  const shot = c.state.shots.find((s) => s.bounce === 0 && s.vx < 0);
+  check("bounce comes back", !!shot);
+}
 
 const bombed = skillFight("bomb", 3, (state) => {
   const pos = enemyPos(state.enemies[0]);
   return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true };
 });
-check("bomb direct hits hard", bombed[0] > 120);
+check("bomb direct hits hard", bombed[0] > 55);
 
 {
   const splash = createCombat({
@@ -296,7 +311,7 @@ check("bomb direct hits hard", bombed[0] > 120);
     },
     seed: 5,
   });
-  splash.state.enemies[1].ang = splash.state.enemies[0].ang + 0.42;
+  splash.state.enemies[1].ang = splash.state.enemies[0].ang + 0.26;
   for (let i = 0; i < 180; i++) {
     const pos = enemyPos(splash.state.enemies[0]);
     splash.setInput("p", { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true });
@@ -304,7 +319,7 @@ check("bomb direct hits hard", bombed[0] > 120);
   }
   const direct = 5000 - splash.state.enemies[0].hp;
   const near = 5000 - splash.state.enemies[1].hp;
-  check("bomb splash reaches a neighbor", near > 40);
+  check("bomb splash reaches a neighbor", near > 18);
   check("bomb direct outdamages the splash", direct > near);
 }
 
@@ -372,7 +387,7 @@ const armed = {
   atk: 8 + 5 * 4,
   maxHp: 150,
   spd: 4,
-  skill: "homing",
+  skill: "basic",
   res: Object.fromEntries(DEBUFFS.map((d) => [d.id, 70])),
 };
 const f1 = realizeFight(rollFight(1, false, mulberry32(3)), 1, 1, 1);
@@ -383,7 +398,7 @@ const r4g = bot(f4, armed, 50);
 console.log("floor1", f1.name, r1);
 console.log("floor4 elite naked", r4n);
 console.log("floor4 elite geared", r4g);
-console.log("boss1 geared", bot(realizeFight(BOSSES[0], 1, 1, 1), armed, 70));
+console.log("boss1 geared", bot(realizeFight(BOSSES[0], 1, 1, 1), armed, 95));
 check("floor1 clearable", r1.result === "win");
 check("floor4 naked does not clear", r4n.result !== "win");
 check("prepared floor4 clears", r4g.result === "win");

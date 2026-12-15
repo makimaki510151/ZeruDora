@@ -238,7 +238,7 @@ function showPhase() {
 }
 
 function paint() {
-  if (S.screen !== "hub") S.dropAsk = null;
+  if (S.screen !== "hub" && S.screen !== "loot" && S.screen !== "story") S.dropAsk = null;
   if (S.screen !== "combat") stopLoop();
   const html = VIEWS[S.screen]?.() || "";
   app.innerHTML = html;
@@ -1087,6 +1087,7 @@ const VIEWS = {
       <div class="sheet-scroll"><ul class="help">
         <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、癒しの泉、イベント、謎。種類は入る前に見える。泉は最大体力の七割を戻す。</li>
         <li>自分の体力は、自分の姿を見れば分かる。体の満ち方と、周りの環が残りの体力。</li>
+        <li>攻撃の型はアクセに一つ。連射や光槍や榴弾は抑えめで、跳ねる・戻る・渦を巻く・盾になる、といった変わり種もある。</li>
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
         <li>操作は WASD か矢印で移動、マウスで照準、Q と E でも照準を回せる。クリックかスペースで射撃。触れる画面は左で移動、右で照準して撃つ。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
@@ -1152,7 +1153,7 @@ const VIEWS = {
             <p class="fine">踏破 ${S.profile.clears} 回。耐性は100%で頭打ち。</p>
           </div>
         </section>
-        <section class="panel stash-panel">
+        <section class="panel">
           <h3>持ち物 ${S.profile.stash.length}/16</h3>
           <div class="panel-scroll">
             <ul class="stash-list">${S.profile.stash.map((item, i) => stashRow(item, i)).join("") || `<li class="empty-row"><p class="muted">まだない。宝箱から入る。</p></li>`}</ul>
@@ -1269,7 +1270,7 @@ const VIEWS = {
         </div>
         <p class="fine">${S.net ? "全員に同じ品。装備する・しまう・手放すは自分で決める。" : "装備する、しまう、手放すから選ぶ。"}</p>
       </header>
-      <div class="sheet-scroll">${offerHtml(item)}</div>
+      ${offerHtml(item)}
       <div class="row sheet-actions">
         <button class="primary" type="button" data-act="equip-loot">${overflow ? "装備する（今のは消える）" : "装備する"}</button>
         <button type="button" data-act="stash-loot" ${S.profile.stash.length >= 16 ? "disabled" : ""}>しまう</button>
@@ -1292,9 +1293,10 @@ const VIEWS = {
       body = `<p>牙が当たった。体力が減っている。</p>`;
       actions = `<button class="primary" type="button" data-act="ack">耐える</button>`;
     }
+    const plain = body && !body.startsWith("<div class=\"loot-layout\"");
     return `<section class="sheet">
-      <header class="sheet-head"><p class="kicker">出来事</p><h2>${esc(copy.title)}</h2></header>
-      <div class="sheet-scroll"><p class="lead">${esc(copy.body)}</p>${body}</div>
+      <header class="sheet-head"><p class="kicker">出来事</p><h2>${esc(copy.title)}</h2><p class="lead">${esc(copy.body)}</p></header>
+      ${plain || !body ? `<div class="sheet-scroll">${body}</div>` : body}
       <div class="row sheet-actions">${actions}</div>
     </section>`;
   },
@@ -1348,6 +1350,23 @@ function effectItems(item) {
   return item.effects.map((ef) => `<li>${esc(effectText(ef))}</li>`).join("");
 }
 
+function slotBadge(slot) {
+  const shape = {
+    head: `<circle cx="12" cy="11" r="5.5"/>`,
+    body: `<rect x="7" y="3.5" width="10" height="17" rx="3"/>`,
+    arms: `<path d="M3 17 L12 7 L21 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    waist: `<rect x="3" y="10" width="18" height="4.5" rx="1.5"/>`,
+    legs: `<path d="M8 4 V20 M16 4 V20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+    acc: `<circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="2.2"/>`,
+  };
+  return `<span class="slot-badge slot-${slot}">${`<svg class="slot-svg" viewBox="0 0 24 24" aria-hidden="true">${shape[slot] || ""}</svg>`}<span>${esc(SLOT_LABEL[slot] || slot)}</span></span>`;
+}
+
+function stashList() {
+  if (!S.profile.stash.length) return `<p class="muted">まだない。</p>`;
+  return `<ul class="stash-list">${S.profile.stash.map((item, i) => stashRow(item, i)).join("")}</ul>`;
+}
+
 function gearRow(slot) {
   const item = S.profile.equip[slot];
   const full = S.profile.stash.length >= 16;
@@ -1356,8 +1375,8 @@ function gearRow(slot) {
     : "";
   return `<li class="${item ? `tier-${item.tier}` : "empty-row"}">
     <div>
-      <span class="gear-slot">${esc(SLOT_LABEL[slot])}</span>
-      ${item ? `<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small><ul class="gear-fx">${effectItems(item)}</ul>` : `<b class="muted">空</b>`}
+      <div class="gear-name">${slotBadge(slot)}${item ? `<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small>` : `<b class="muted">空</b>`}</div>
+      ${item ? `<ul class="gear-fx">${effectItems(item)}</ul>` : ""}
     </div>
     ${action}
   </li>`;
@@ -1367,9 +1386,7 @@ function stashRow(item, index) {
   const worn = S.profile.equip[item.slot];
   return `<li class="tier-${item.tier}">
     <div>
-      <span class="gear-slot">${esc(SLOT_LABEL[item.slot])}</span>
-      <b>${esc(item.name)}</b>
-      <small>${esc(tierMark(item.tier))}</small>
+      <div class="gear-name">${slotBadge(item.slot)}<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small></div>
       <ul class="gear-fx">${effectItems(item)}</ul>
       ${worn ? `<p class="fine">いまの${esc(SLOT_LABEL[item.slot])}は ${esc(worn.name)}</p>` : ""}
     </div>
@@ -1380,13 +1397,14 @@ function stashRow(item, index) {
   </li>`;
 }
 
-function offerPiece(item, title) {
+function offerPiece(item, title, slot) {
+  const part = slot || item?.slot;
   if (!item) {
-    return `<article class="item empty"><p class="kicker">${esc(title)}</p><h3>空</h3><p class="fine">この部位には何もついていない。</p></article>`;
+    return `<article class="item empty"><p class="kicker">${esc(title)}</p>${part ? slotBadge(part) : ""}<h3>空</h3><p class="fine">この部位には何もついていない。</p></article>`;
   }
   return `<article class="item tier-${item.tier}">
-    <p class="kicker">${esc(title)} ・ ${esc(SLOT_LABEL[item.slot])} ・ ${esc(tierMark(item.tier))}</p>
-    <h3>${esc(item.name)}</h3>
+    <p class="kicker">${esc(title)} ・ ${esc(tierMark(item.tier))}</p>
+    <div class="gear-name">${slotBadge(part)}<h3>${esc(item.name)}</h3></div>
     <ul class="gear-fx">${effectItems(item)}</ul>
   </article>`;
 }
@@ -1407,17 +1425,25 @@ function offerHtml(item) {
       return `<div class="statrow${changed ? " changed" : ""}"><span>${esc(label)}</span><b>${esc(now)}</b><b>${esc(next)}</b></div>`;
     })
     .join("");
-  return `<section class="offer">
-    <h3>ステータス</h3>
-    <div class="statboard">
-      <div class="statboard-head"><span></span><b>いま</b><b>装備したら</b></div>
-      ${board}
-    </div>
-    <div class="compare">
-      ${offerPiece(S.profile.equip[item.slot], "いまの装備")}
-      ${offerPiece(item, "手に入れた装備")}
-    </div>
-  </section>`;
+  return `<div class="loot-layout">
+    <section class="panel loot-stats">
+      <h3>ステータス</h3>
+      <div class="panel-scroll">
+        <div class="statboard">
+          <div class="statboard-head"><span></span><b>いま</b><b>装備後</b></div>
+          ${board}
+        </div>
+      </div>
+    </section>
+    <section class="loot-gear">
+      ${offerPiece(S.profile.equip[item.slot], "いまの装備", item.slot)}
+      ${offerPiece(item, "手に入れた装備", item.slot)}
+    </section>
+    <section class="panel loot-stash">
+      <h3>持ち物 ${S.profile.stash.length}/16</h3>
+      <div class="panel-scroll">${stashList()}</div>
+    </section>
+  </div>`;
 }
 
 const ACT = {

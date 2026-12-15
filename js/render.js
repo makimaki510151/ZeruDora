@@ -300,7 +300,7 @@ export function draw(ctx, view, opt = {}) {
 
   for (const laser of view.lasers || []) {
     const [x, y] = world(laser.x, laser.y);
-    const len = r + 120;
+    const len = laser.len || r + 120;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(laser.a);
