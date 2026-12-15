@@ -1,0 +1,662 @@
+import { pick } from "./rng.js";
+
+export const DEBUFFS = [
+  {
+    id: "poison",
+    name: "毒",
+    slots: ["head", "body", "waist"],
+    color: "#b06bff",
+    shape: "drop",
+    text: "紫の弾。当たると数秒間、体力が減り続ける。当たり直すと時間が延びる。耐性はその効きを弱める。付く部位は頭・体・腰だけ。",
+  },
+  {
+    id: "freeze",
+    name: "凍結",
+    slots: ["legs", "head", "waist"],
+    color: "#8fd4ff",
+    shape: "diamond",
+    text: "水色の弾。動きが極端に遅くなる。耐性がないと弾幕を避けられない。付く部位は足・頭・腰だけ。",
+  },
+  {
+    id: "burn",
+    name: "火傷",
+    slots: ["body", "arms", "acc"],
+    color: "#ff7a3c",
+    shape: "triangle",
+    text: "橙の弾。体力が減り、攻撃力も落ちる。付く部位は体・腕・アクセだけ。",
+  },
+  {
+    id: "blind",
+    name: "暗闇",
+    slots: ["head", "acc", "waist"],
+    color: "#d9d3c5",
+    shape: "ring",
+    text: "白い環の弾。視界が自分の足元まで狭まる。付く部位は頭・アクセ・腰だけ。",
+  },
+  {
+    id: "seal",
+    name: "封印",
+    slots: ["acc", "arms", "head"],
+    color: "#e6c15a",
+    shape: "square",
+    text: "金の四角い弾。攻撃変化が直球に戻り、連射も鈍る。付く部位はアクセ・腕・頭だけ。",
+  },
+  {
+    id: "vulnerable",
+    name: "脆弱",
+    slots: ["body", "waist", "legs"],
+    color: "#ff4d6a",
+    shape: "shard",
+    text: "紅の弾。受けるダメージが大きく増える。防御力はないので、この耐性が被弾の保険になる。付く部位は体・腰・足だけ。",
+  },
+  {
+    id: "pressure",
+    name: "重圧",
+    slots: ["legs", "body", "arms"],
+    color: "#a3b56a",
+    shape: "hex",
+    text: "苔色の弾。移動が鈍り、当たり判定が膨らむ。付く部位は足・体・腕だけ。",
+  },
+  {
+    id: "confuse",
+    name: "混乱",
+    slots: ["head", "legs", "acc"],
+    color: "#e45cff",
+    shape: "star",
+    text: "マゼンタの弾。移動と照準が反転する。付く部位は頭・足・アクセだけ。",
+  },
+  {
+    id: "bleed",
+    name: "出血",
+    slots: ["body", "arms", "waist"],
+    color: "#d32020",
+    shape: "drop",
+    text: "深紅の弾。動いている間だけ体力が減る。立ち止まれば止む。付く部位は体・腕・腰だけ。",
+  },
+  {
+    id: "curse",
+    name: "呪縛",
+    slots: ["acc", "waist", "legs"],
+    color: "#7fbf86",
+    shape: "ring",
+    text: "病んだ緑の弾。攻撃・移動が落ち、受けるダメージも増える。付く部位はアクセ・腰・足だけ。",
+  },
+];
+
+export const DEBUFF_BY_ID = Object.fromEntries(DEBUFFS.map((d) => [d.id, d]));
+
+export const SKILLS = {
+  basic: {
+    id: "basic",
+    name: "直球",
+    blurb: "正面へ弾を一つ。装備がないときの攻撃。",
+    cd: 0.3,
+    speed: 540,
+    dmg: 1,
+    pellets: 1,
+    spread: 0,
+    size: 7,
+  },
+  tri: {
+    id: "tri",
+    name: "三叉",
+    blurb: "三方へ広がる。複数の敵に届きやすい。",
+    cd: 0.4,
+    speed: 450,
+    dmg: 0.58,
+    pellets: 3,
+    spread: 0.42,
+    size: 5,
+  },
+  rapid: {
+    id: "rapid",
+    name: "連射",
+    blurb: "細い弾を連射する。当て続ければ強い。",
+    cd: 0.09,
+    speed: 540,
+    dmg: 0.34,
+    pellets: 1,
+    spread: 0.05,
+    size: 3.6,
+  },
+  fan: {
+    id: "fan",
+    name: "扇打",
+    blurb: "広い扇状。近い敵の群れに向く。",
+    cd: 0.56,
+    speed: 420,
+    dmg: 0.46,
+    pellets: 5,
+    spread: 0.98,
+    size: 4.4,
+  },
+  pierce: {
+    id: "pierce",
+    name: "貫通矢",
+    blurb: "並んだ敵を貫く。",
+    cd: 0.46,
+    speed: 580,
+    dmg: 0.88,
+    pellets: 1,
+    spread: 0,
+    size: 4.2,
+    pierce: true,
+  },
+  homing: {
+    id: "homing",
+    name: "追弾",
+    blurb: "敵のほうへ曲がる。外しにくい。",
+    cd: 0.38,
+    speed: 300,
+    dmg: 0.8,
+    pellets: 1,
+    spread: 0,
+    size: 6,
+    homing: 3.1,
+  },
+  bomb: {
+    id: "bomb",
+    name: "榴弾",
+    blurb: "着弾すると爆ぜ、周囲の敵も巻く。",
+    cd: 0.82,
+    speed: 270,
+    dmg: 1.2,
+    pellets: 1,
+    spread: 0,
+    size: 7,
+    explode: 92,
+  },
+  ring: {
+    id: "ring",
+    name: "波紋",
+    blurb: "周囲へ輪を放ち、全方位の敵を削る。",
+    cd: 1.02,
+    speed: 250,
+    dmg: 0.66,
+    pellets: 16,
+    spread: Math.PI * 2,
+    ring: true,
+    size: 4.2,
+  },
+  orbit: {
+    id: "orbit",
+    name: "環刃",
+    blurb: "円の外を回る刃が、通りがかった敵を切る。",
+    type: "orbit",
+    dmg: 1.75,
+  },
+  laser: {
+    id: "laser",
+    name: "光槍",
+    blurb: "照準の先を焼き続ける。外すと当たらない。",
+    type: "laser",
+    dmg: 2.35,
+  },
+};
+
+const SKILL_POOL = {
+  1: ["tri", "rapid", "fan"],
+  2: ["tri", "rapid", "fan", "pierce", "homing", "bomb"],
+  3: ["pierce", "homing", "bomb", "ring", "orbit", "laser", "fan"],
+};
+
+export function skillPool(tier) {
+  return SKILL_POOL[tier] || SKILL_POOL[1];
+}
+
+function gun(partial) {
+  return {
+    every: 1.2,
+    kind: "aimed",
+    n: 1,
+    speed: 140,
+    dmg: 8,
+    debuff: null,
+    power: 0,
+    spread: 0.3,
+    life: 4.6,
+    r: 6,
+    turn: 0.33,
+    gap: 0.6,
+    ...partial,
+  };
+}
+
+export const ENEMIES = {
+  lantern: {
+    name: "灯籠",
+    shape: "lantern",
+    color: "#f2efe6",
+    hp: 86,
+    orbit: 0.16,
+    gap: 46,
+    hitR: 30,
+    guns: [gun({ every: 1.28, kind: "aimed", speed: 128, dmg: 8, r: 8, debuff: null })],
+  },
+  wasp: {
+    name: "針蜂",
+    shape: "wasp",
+    color: "#f4e2a8",
+    hp: 64,
+    orbit: 0.34,
+    gap: 44,
+    hitR: 22,
+    guns: [gun({ every: 0.48, kind: "aimed", speed: 210, dmg: 5, r: 4, life: 3.2 })],
+  },
+  dust: {
+    name: "塵蛾",
+    shape: "moth",
+    color: "#c7a4ff",
+    hp: 104,
+    orbit: 0.22,
+    gap: 50,
+    hitR: 28,
+    guns: [gun({ every: 1.45, kind: "spread", n: 3, spread: 0.48, speed: 118, dmg: 7, debuff: "poison", power: 0.48, r: 7 })],
+  },
+  mite: {
+    name: "血蚊",
+    shape: "needle",
+    color: "#e05050",
+    hp: 78,
+    orbit: 0.4,
+    gap: 44,
+    hitR: 20,
+    guns: [gun({ every: 0.72, kind: "aimed", speed: 190, dmg: 6, r: 4.5, debuff: "bleed", power: 0.5 })],
+  },
+  frost: {
+    name: "霜環",
+    shape: "hex",
+    color: "#9fd8ff",
+    hp: 130,
+    orbit: 0.38,
+    gap: 56,
+    hitR: 26,
+    guns: [gun({ every: 1.7, kind: "ring", n: 10, speed: 112, dmg: 8, r: 6, debuff: "freeze", power: 0.55 })],
+  },
+  pyre: {
+    name: "焚き火",
+    shape: "pyre",
+    color: "#ff7a3c",
+    hp: 140,
+    orbit: 0.46,
+    gap: 54,
+    hitR: 26,
+    guns: [gun({ every: 1.15, kind: "spread", n: 4, spread: 0.7, speed: 150, dmg: 8, debuff: "burn", power: 0.52 })],
+  },
+  weight: {
+    name: "重錘",
+    shape: "weight",
+    color: "#b7c48a",
+    hp: 170,
+    orbit: 0.28,
+    gap: 60,
+    hitR: 30,
+    guns: [gun({ every: 1.55, kind: "aimed", speed: 100, dmg: 13, r: 11, debuff: "pressure", power: 0.58 })],
+  },
+  veil: {
+    name: "闇帳",
+    shape: "eye",
+    color: "#d9d3c5",
+    hp: 150,
+    orbit: 0.34,
+    gap: 58,
+    hitR: 26,
+    guns: [gun({ every: 1.35, kind: "spiral", n: 2, speed: 130, dmg: 8, r: 6, debuff: "blind", power: 0.62, turn: 0.45 })],
+  },
+  seal: {
+    name: "緘口",
+    shape: "seal",
+    color: "#e6c15a",
+    hp: 146,
+    orbit: 0.4,
+    gap: 55,
+    hitR: 24,
+    guns: [gun({ every: 1.25, kind: "aimed", speed: 165, dmg: 9, r: 6, debuff: "seal", power: 0.66 })],
+  },
+  crack: {
+    name: "裂目",
+    shape: "crack",
+    color: "#ff4d6a",
+    hp: 156,
+    orbit: 0.44,
+    gap: 52,
+    hitR: 24,
+    guns: [gun({ every: 1.05, kind: "spread", n: 3, spread: 0.4, speed: 170, dmg: 8, debuff: "vulnerable", power: 0.58 })],
+  },
+  invert: {
+    name: "逆矢",
+    shape: "star",
+    color: "#e45cff",
+    hp: 168,
+    orbit: 0.62,
+    gap: 48,
+    hitR: 22,
+    guns: [gun({ every: 0.95, kind: "aimed", speed: 175, dmg: 9, debuff: "confuse", power: 0.72, r: 6 })],
+  },
+  talisman: {
+    name: "呪札",
+    shape: "tag",
+    color: "#7fbf86",
+    hp: 180,
+    orbit: 0.36,
+    gap: 58,
+    hitR: 26,
+    guns: [gun({ every: 1.3, kind: "spread", n: 3, spread: 0.55, speed: 140, dmg: 9, debuff: "curse", power: 0.7 })],
+  },
+  queen: {
+    name: "塵蛾の親",
+    shape: "moth",
+    color: "#d7b0ff",
+    hp: 240,
+    orbit: 0.32,
+    gap: 64,
+    hitR: 32,
+    guns: [
+      gun({ every: 1.2, kind: "spread", n: 5, spread: 0.7, speed: 130, dmg: 8, debuff: "poison", power: 0.78, r: 7 }),
+      gun({ every: 1.8, kind: "aimed", speed: 160, dmg: 10, debuff: "bleed", power: 0.55, r: 5 }),
+    ],
+  },
+  glacier: {
+    name: "双霜",
+    shape: "hex",
+    color: "#b7e6ff",
+    hp: 280,
+    orbit: 0.3,
+    gap: 66,
+    hitR: 32,
+    guns: [
+      gun({ every: 1.55, kind: "ring", n: 14, speed: 120, dmg: 9, debuff: "freeze", power: 0.82 }),
+      gun({ every: 2.1, kind: "aimed", speed: 90, dmg: 14, r: 12, debuff: "pressure", power: 0.6 }),
+    ],
+  },
+  inferno: {
+    name: "大火",
+    shape: "pyre",
+    color: "#ff5a1f",
+    hp: 300,
+    orbit: 0.34,
+    gap: 62,
+    hitR: 32,
+    guns: [
+      gun({ every: 0.95, kind: "spread", n: 5, spread: 0.85, speed: 155, dmg: 8, debuff: "burn", power: 0.8 }),
+      gun({ every: 1.7, kind: "spiral", n: 3, speed: 140, dmg: 9, debuff: "vulnerable", power: 0.72, turn: 0.4 }),
+    ],
+  },
+  censor: {
+    name: "盲法官",
+    shape: "eye",
+    color: "#efe6c9",
+    hp: 270,
+    orbit: 0.3,
+    gap: 68,
+    hitR: 30,
+    guns: [
+      gun({ every: 1.15, kind: "spiral", n: 3, speed: 145, dmg: 8, debuff: "blind", power: 0.85, turn: 0.5 }),
+      gun({ every: 1.45, kind: "aimed", speed: 180, dmg: 10, debuff: "seal", power: 0.8 }),
+    ],
+  },
+  hex: {
+    name: "呪核",
+    shape: "core",
+    color: "#9fd9a6",
+    hp: 340,
+    orbit: 0.26,
+    gap: 70,
+    hitR: 34,
+    guns: [
+      gun({ every: 1.25, kind: "spread", n: 4, spread: 0.6, speed: 150, dmg: 10, debuff: "curse", power: 0.9 }),
+      gun({ every: 1.05, kind: "aimed", speed: 175, dmg: 9, debuff: "confuse", power: 0.85 }),
+      gun({ every: 1.7, kind: "ring", n: 12, speed: 130, dmg: 8, debuff: "seal", power: 0.75 }),
+    ],
+  },
+};
+
+const NORMAL = {
+  1: [
+    ["灯籠", ["lantern"]],
+    ["灯籠", ["lantern"]],
+    ["塵蛾", ["dust"]],
+    ["血蚊", ["mite"]],
+    ["灯と蜂", ["lantern", "wasp"]],
+  ],
+  2: [
+    ["霜環", ["frost"]],
+    ["焚き火", ["pyre"]],
+    ["重錘", ["weight"]],
+    ["蛾と蚊", ["dust", "mite"]],
+    ["灯と火", ["lantern", "pyre"]],
+    ["霜と蜂", ["frost", "wasp"]],
+  ],
+  3: [
+    ["闇帳", ["veil"]],
+    ["緘口", ["seal"]],
+    ["裂目", ["crack"]],
+    ["霜と錘", ["frost", "weight"]],
+    ["火と蜂", ["pyre", "wasp"]],
+    ["帳と蛾", ["veil", "dust"]],
+  ],
+  4: [
+    ["逆矢", ["invert"]],
+    ["呪札", ["talisman"]],
+    ["裂目と緘口", ["crack", "seal"]],
+    ["帳と錘", ["veil", "weight"]],
+    ["火と逆矢", ["pyre", "invert"]],
+    ["呪と蚊", ["talisman", "mite"]],
+  ],
+};
+
+const ELITE = {
+  1: [
+    ["塵蛾の親", ["queen", "mite"]],
+    ["親と塵", ["queen", "dust"]],
+  ],
+  2: [
+    ["双霜", ["glacier", "frost"]],
+    ["大火", ["inferno", "pyre"]],
+    ["親と錘", ["queen", "weight"]],
+  ],
+  3: [
+    ["盲法官", ["censor", "veil"]],
+    ["大火と裂目", ["inferno", "crack"]],
+    ["双霜と緘口", ["glacier", "seal"]],
+  ],
+  4: [
+    ["呪核", ["hex", "talisman"]],
+    ["呪核の列", ["hex", "invert", "censor"]],
+    ["火と霜", ["inferno", "glacier"]],
+    ["四つの針", ["dust", "mite", "frost", "pyre"]],
+  ],
+};
+
+export function rollFight(floor, elite, rng) {
+  const table = (elite ? ELITE : NORMAL)[floor] || NORMAL[1];
+  const [name, enemies] = pick(table, rng);
+  return { name, elite: !!elite, boss: false, bossId: null, enemies };
+}
+
+function bossGun(partial) {
+  return gun({ dmg: 12, speed: 150, r: 7, life: 5.2, ...partial });
+}
+
+export const BOSSES = [
+  {
+    id: "shade1",
+    name: "深層の影・壱",
+    elite: true,
+    boss: true,
+    bossId: "shade1",
+    enemies: ["shade1"],
+  },
+  {
+    id: "shade2",
+    name: "深層の影・弐",
+    elite: true,
+    boss: true,
+    bossId: "shade2",
+    enemies: ["shade2"],
+  },
+  {
+    id: "shade3",
+    name: "深層の影・参",
+    elite: true,
+    boss: true,
+    bossId: "shade3",
+    enemies: ["shade3"],
+  },
+];
+
+ENEMIES.shade1 = {
+  name: "深層の影・壱",
+  shape: "boss",
+  color: "#e6d3a1",
+  hp: 3600,
+  orbit: 0.22,
+  gap: 72,
+  hitR: 36,
+  phases: [
+    {
+      until: 0.67,
+      guns: [
+        bossGun({ every: 0.85, kind: "aimed", speed: 165, dmg: 11, debuff: "bleed", power: 1, r: 6 }),
+        bossGun({ every: 1.35, kind: "spread", n: 3, spread: 0.45, speed: 120, dmg: 13, r: 10, debuff: "pressure", power: 0.95 }),
+      ],
+    },
+    {
+      until: 0.34,
+      guns: [
+        bossGun({ every: 1.15, kind: "gaps", n: 22, speed: 130, dmg: 12, r: 7, debuff: "freeze", power: 1.05, gap: 0.7, turn: 0.55 }),
+        bossGun({ every: 1.6, kind: "aimed", speed: 180, dmg: 12, debuff: "bleed", power: 0.9 }),
+      ],
+    },
+    {
+      until: -1,
+      guns: [
+        bossGun({ every: 1.4, kind: "ring", n: 16, speed: 125, dmg: 11, debuff: "poison", power: 1.05 }),
+        bossGun({ every: 0.7, kind: "aimed", speed: 190, dmg: 12, debuff: "bleed", power: 1.1, r: 5 }),
+      ],
+    },
+  ],
+};
+
+ENEMIES.shade2 = {
+  name: "深層の影・弐",
+  shape: "boss",
+  color: "#d7c7ef",
+  hp: 5200,
+  orbit: 0.18,
+  gap: 76,
+  hitR: 36,
+  phases: [
+    {
+      until: 0.66,
+      guns: [
+        bossGun({ every: 1.05, kind: "spiral", n: 3, speed: 140, dmg: 11, debuff: "blind", power: 1.05, turn: 0.4 }),
+        bossGun({ every: 1.5, kind: "gaps", n: 18, speed: 115, dmg: 12, r: 7, gap: 0.78, turn: 0.35 }),
+      ],
+    },
+    {
+      until: 0.33,
+      guns: [
+        bossGun({ every: 0.78, kind: "aimed", speed: 175, dmg: 12, debuff: "confuse", power: 1.05 }),
+        bossGun({ every: 1.3, kind: "spread", n: 5, spread: 0.8, speed: 150, dmg: 10, debuff: "blind", power: 0.9 }),
+      ],
+    },
+    {
+      until: -1,
+      guns: [
+        bossGun({ every: 0.95, kind: "aimed", speed: 185, dmg: 13, debuff: "seal", power: 1.1 }),
+        bossGun({ every: 1.2, kind: "ring", n: 14, speed: 135, dmg: 12, debuff: "vulnerable", power: 1.05 }),
+      ],
+    },
+  ],
+};
+
+ENEMIES.shade3 = {
+  name: "深層の影・参",
+  shape: "boss",
+  color: "#f0c9c2",
+  hp: 8400,
+  orbit: 0.16,
+  gap: 78,
+  hitR: 38,
+  phases: [
+    {
+      until: 0.75,
+      guns: [
+        bossGun({ every: 1.1, kind: "spread", n: 4, spread: 0.55, speed: 145, dmg: 12, debuff: "poison", power: 1 }),
+        bossGun({ every: 1.25, kind: "aimed", speed: 170, dmg: 12, debuff: "burn", power: 1 }),
+      ],
+    },
+    {
+      until: 0.5,
+      guns: [
+        bossGun({ every: 1.05, kind: "ring", n: 15, speed: 130, dmg: 12, debuff: "curse", power: 1.05 }),
+        bossGun({ every: 1.4, kind: "aimed", speed: 110, dmg: 15, r: 12, debuff: "pressure", power: 1 }),
+      ],
+    },
+    {
+      until: 0.25,
+      guns: [
+        bossGun({ every: 0.85, kind: "aimed", speed: 180, dmg: 12, debuff: "seal", power: 1.05 }),
+        bossGun({ every: 0.9, kind: "spiral", n: 3, speed: 150, dmg: 11, debuff: "confuse", power: 1 }),
+        bossGun({ every: 1.5, kind: "gaps", n: 20, speed: 125, dmg: 12, debuff: "blind", power: 1, gap: 0.62, turn: 0.48 }),
+      ],
+    },
+    {
+      until: -1,
+      guns: [
+        bossGun({ every: 1.15, kind: "gaps", n: 24, speed: 145, dmg: 13, debuff: "vulnerable", power: 1.15, gap: 0.55, turn: 0.62 }),
+        bossGun({ every: 0.72, kind: "aimed", speed: 200, dmg: 13, debuff: "curse", power: 1.1, r: 5.5 }),
+        bossGun({ every: 1.05, kind: "spread", n: 3, spread: 0.35, speed: 175, dmg: 11, debuff: "bleed", power: 1.05 }),
+      ],
+    },
+  ],
+};
+
+export function getBoss(id) {
+  return BOSSES.find((b) => b.id === id) || null;
+}
+
+function scaleGun(g, dmgF, powF, spdF) {
+  return {
+    ...g,
+    dmg: Math.round(g.dmg * dmgF * 10) / 10,
+    power: g.power ? Math.round(g.power * powF * 1000) / 1000 : 0,
+    speed: g.speed * spdF,
+  };
+}
+
+export function realizeFight(fight, floor, party, weaken = 1) {
+  const safeFloor = fight.boss ? 1 : Math.max(1, floor || 1);
+  const n = Math.max(1, party || 1);
+  const hpF =
+    (fight.boss ? 0.62 + 0.42 * n : (1 + (safeFloor - 1) * 0.68) * (1 + (n - 1) * 0.18)) * (weaken || 1);
+  const dmgF = fight.boss ? 1 + (n - 1) * 0.05 : 1 + (safeFloor - 1) * 0.16;
+  const powF = fight.boss ? 1 : 1 + (safeFloor - 1) * 0.08;
+  const spdF = fight.boss ? 1 : 1 + (safeFloor - 1) * 0.045;
+  const enemies = fight.enemies.map((id) => {
+    const src = ENEMIES[id];
+    const copyGuns = (guns) => (guns || []).map((g) => scaleGun(g, dmgF, powF, spdF));
+    return {
+      tid: id,
+      name: src.name,
+      shape: src.shape,
+      color: src.color,
+      hp: Math.max(1, Math.round(src.hp * hpF)),
+      orbit: src.orbit,
+      gap: src.gap,
+      hitR: src.hitR,
+      phases: src.phases
+        ? src.phases.map((p) => ({ until: p.until, guns: copyGuns(p.guns) }))
+        : null,
+      guns: src.phases ? null : copyGuns(src.guns),
+    };
+  });
+  return {
+    name: fight.name,
+    elite: !!fight.elite,
+    boss: !!fight.boss,
+    bossId: fight.bossId || null,
+    enemies,
+  };
+}
