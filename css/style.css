@@ -98,6 +98,21 @@ input {
 .roster i, .pchip i, .pips i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .help { line-height: 1.7; padding-left: 1.2em; }
 .help li { margin: 8px 0; }
+.notes { display: flex; flex-direction: column; gap: 4px; }
+.note { border-top: 1px solid rgba(230, 211, 164, 0.25); padding: 12px 0 4px; }
+.note header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.note time { color: var(--brass-2); letter-spacing: 0.14em; font-size: 12px; flex: none; }
+.note ul { margin: 6px 0 0; padding-left: 1.2em; line-height: 1.7; }
+.note li { margin: 6px 0; }
+.note-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--cinnabar);
+  vertical-align: 1px;
+}
 .hub-head, .party { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; flex: none; }
 .hub-head .row { margin-top: 0; }
 .hub-head h2 { font-size: clamp(28px, 4vw, 36px); }

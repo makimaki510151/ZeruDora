@@ -1,4 +1,4 @@
-import { DEBUFFS, ENEMIES, BOSSES, SKILLS, realizeFight, rollFight } from "../js/data.js";
+import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
 import { SLOTS, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
@@ -10,6 +10,16 @@ function check(name, cond) {
     failed += 1;
     console.error("FAIL", name);
   }
+}
+
+check("patch notes exist", PATCHES.length >= 4);
+check("patch ids unique", new Set(PATCHES.map((p) => p.id)).size === PATCHES.length);
+check(
+  "newest patch first",
+  PATCHES.every((p, i) => i === 0 || p.date <= PATCHES[i - 1].date),
+);
+for (const note of PATCHES) {
+  check(`${note.id} readable`, note.title && note.date && note.items.length >= 1 && note.items.every((line) => line.length > 8));
 }
 
 const sharedA = chestItem(11, "3:0", 2);

@@ -1,4 +1,4 @@
-import { BOSSES, DEBUFFS, DEBUFF_BY_ID, getBoss, realizeFight } from "./data.js";
+import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, getBoss, realizeFight } from "./data.js";
 import { FLOOR_NAME, FLOOR_STEPS, EVENT_COPY, choiceAt, generateDungeon, hoardChests } from "./dungeon.js";
 import {
   ARENA,
@@ -922,7 +922,7 @@ function applyRun(data) {
     S.run = null;
     S.dungeon = null;
     S.sim = null;
-    if (data?.phase === "hub" || (S.screen !== "title" && S.screen !== "help" && S.screen !== "lobby")) {
+    if (data?.phase === "hub" || (S.screen !== "title" && S.screen !== "help" && S.screen !== "notes" && S.screen !== "lobby")) {
       S.screen = "hub";
       paint();
     }
@@ -1066,6 +1066,10 @@ function finishCurrentLoot() {
 }
 
 
+function noteMark() {
+  return S.profile.seenNote === PATCHES[0]?.id ? "" : `<i class="note-dot" aria-hidden="true"></i>`;
+}
+
 const VIEWS = {
   title() {
     return `<section class="sheet center-sheet title-sheet">
@@ -1078,6 +1082,7 @@ const VIEWS = {
         <button class="primary" type="button" data-act="solo">ひとりで潜る</button>
         <button type="button" data-act="make-room">部屋を作る</button>
         <button type="button" data-act="help">遊び方</button>
+        <button type="button" data-act="notes">更新履歴${noteMark()}</button>
       </div>
       <form class="join" data-act="join-form">
         <input id="room-code" maxlength="4" placeholder="部屋コード" value="${esc(S.prefill)}" autocapitalize="characters">
@@ -1103,6 +1108,23 @@ const VIEWS = {
         <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に寄ると助け起こせる。</li>
       </ul></div>
       <div class="sheet-actions"><button class="primary" type="button" data-act="back-title">戻る</button></div>
+    </section>`;
+  },
+  notes() {
+    const body = PATCHES.map(
+      (note) => `<article class="note">
+        <header><h3>${esc(note.title)}</h3><time>${esc(note.date)}</time></header>
+        <ul>${note.items.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+      </article>`,
+    ).join("");
+    return `<section class="sheet">
+      <header class="sheet-head">
+        <p class="kicker">ZeruDora</p>
+        <h2>更新履歴</h2>
+        <p class="lead">新しいものから並んでいる。</p>
+      </header>
+      <div class="sheet-scroll notes" data-scroll="notes">${body}</div>
+      <div class="sheet-actions"><button class="primary" type="button" data-act="notes-back">戻る</button></div>
     </section>`;
   },
   lobby() {
@@ -1133,6 +1155,7 @@ const VIEWS = {
           ${amHost() ? `<button class="primary" type="button" data-act="start-dungeon" ${S.net && !ready ? "disabled" : ""}>ダンジョンへ</button>` : `<button class="primary" type="button" data-act="ready">${party().find((m) => m.self)?.ready ? "準備を取り消す" : "準備した"}</button>`}
           <button type="button" data-act="bosses">深層の影</button>
           <button type="button" data-act="codex">体験録</button>
+          <button type="button" data-act="notes">更新履歴${noteMark()}</button>
           <button type="button" data-act="toggle-sound">${S.profile.sound ? "音あり" : "音なし"}</button>
           ${S.net ? `<button type="button" data-act="leave-room">部屋を出る</button>` : `<button type="button" data-act="back-title">タイトル</button>`}
         </div>
@@ -1459,6 +1482,20 @@ const ACT = {
   },
   help() {
     S.screen = "help";
+    paint();
+  },
+  notes() {
+    if (S.screen === "title" || S.screen === "hub") S.noteBack = S.screen;
+    const latest = PATCHES[0]?.id || "";
+    if (latest && S.profile.seenNote !== latest) {
+      S.profile.seenNote = latest;
+      save(S.profile);
+    }
+    S.screen = "notes";
+    paint();
+  },
+  "notes-back"() {
+    S.screen = S.noteBack === "hub" ? "hub" : "title";
     paint();
   },
   "back-title"() {
