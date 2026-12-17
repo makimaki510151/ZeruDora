@@ -228,16 +228,22 @@ function coolFire(state, body, skill, aim, step) {
   }
 }
 
+const ORBIT_REACH = ARENA.r;
+const ORBIT_RING = 34;
+
 function placeBlades(p, aim) {
-  const reach = 96;
+  const reach = Math.min(ORBIT_REACH, Math.max(0, p.input.reach || 0));
+  const fx = p.x + Math.cos(aim) * reach;
+  const fy = p.y + Math.sin(aim) * reach;
   const spin = p.orbitAng || 0;
   const blades = [];
   for (let i = 0; i < 3; i++) {
-    const a = aim + Math.sin(spin + (i * Math.PI * 2) / 3) * 0.42;
+    const a = spin + (i * Math.PI * 2) / 3;
     blades.push({
-      x: p.x + Math.cos(a) * reach,
-      y: p.y + Math.sin(a) * reach,
-      a,
+      x: fx + Math.cos(a) * ORBIT_RING,
+      y: fy + Math.sin(a) * ORBIT_RING,
+      fx,
+      fy,
     });
   }
   return blades;
@@ -1129,6 +1135,7 @@ export function createCombat({ players, spec, seed, trap }) {
       my: input?.my || 0,
       aim: input?.aim || 0,
       fire: !!input?.fire,
+      reach: Math.max(0, Number(input?.reach) || 0),
     };
   }
 
@@ -1206,7 +1213,7 @@ export function createCombat({ players, spec, seed, trap }) {
         p.orbitAng = (p.orbitAng || 0) + step * 2.8;
         const blades = placeBlades(p, aim);
         blades.forEach((blade, i) => {
-          state.blades.push({ x: blade.x, y: blade.y, color: p.color });
+          state.blades.push({ x: blade.x, y: blade.y, fx: blade.fx, fy: blade.fy, color: p.color });
           for (const e of state.enemies) {
             if (e.hp <= 0) continue;
             const ep = enemyPos(e);
@@ -1499,7 +1506,7 @@ export function packSnap(view) {
     bullets: view.bullets.map((b) => [round(b.x), round(b.y), round(b.vx), round(b.vy), round(b.r), b.debuff || "", b.shape || "core"]),
     shots: view.shots.map((s) => [round(s.x), round(s.y), round(s.vx), round(s.vy), round(s.r), s.color]),
     lasers: view.lasers.map((l) => [round(l.x), round(l.y), Math.round(l.a * 100) / 100, l.color]),
-    blades: view.blades.map((b) => [round(b.x), round(b.y), b.color]),
+    blades: view.blades.map((b) => [round(b.x), round(b.y), b.color, round(b.fx || b.x), round(b.fy || b.y)]),
   };
 }
 
@@ -1577,7 +1584,7 @@ export function unpackSnap(snap, meta, roster) {
     })),
     shots: (snap.shots || []).map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color })),
     lasers: (snap.lasers || []).map(([x, y, a, color]) => ({ x, y, a, color, w: 16 })),
-    blades: (snap.blades || []).map(([x, y, color]) => ({ x, y, color })),
+    blades: (snap.blades || []).map(([x, y, color, fx, fy]) => ({ x, y, color, fx: fx ?? x, fy: fy ?? y })),
     floats: [],
     booms: [],
   };

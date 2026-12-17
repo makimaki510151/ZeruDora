@@ -355,20 +355,28 @@ function skillFight(skill, seconds, inputFor, enemies) {
   return c.state.enemies.map((e) => 5000 - e.hp);
 }
 
-const idle = skillFight("orbit", 4, () => ({ mx: 0, my: 0, aim: 0, fire: false }));
+const idle = skillFight("orbit", 4, () => ({ mx: 0, my: 0, aim: 0, fire: false, reach: 0 }));
 const aimed = skillFight("orbit", 4, (state, p) => {
   const pos = enemyPos(state.enemies[0]);
   const aim = Math.atan2(pos.y - p.y, pos.x - p.x);
-  return { mx: Math.cos(aim), my: Math.sin(aim), aim, fire: false };
+  const reach = Math.hypot(pos.x - p.x, pos.y - p.y);
+  return { mx: 0, my: 0, aim, reach, fire: false };
 });
 const away = skillFight("orbit", 4, (state, p) => {
   const pos = enemyPos(state.enemies[0]);
   const aim = Math.atan2(pos.y - p.y, pos.x - p.x) + Math.PI;
-  return { mx: Math.cos(aim), my: Math.sin(aim), aim, fire: false };
+  return { mx: 0, my: 0, aim, reach: ARENA.r, fire: false };
 });
-check("orbit misses from the middle", idle[0] < 1);
-check("orbit misses when aimed away", away[0] < 1);
-check("orbit cuts when you close in and aim", aimed[0] > 40);
+check("orbit stays on you when the pointer is close", idle[0] < 1);
+check("orbit misses when the pointer is the other way", away[0] < 1);
+check("orbit hits where the pointer reaches", aimed[0] > 40);
+
+function orbitFocus(blades) {
+  return {
+    x: blades.reduce((s, b) => s + b.fx, 0) / blades.length,
+    y: blades.reduce((s, b) => s + b.fy, 0) / blades.length,
+  };
+}
 
 {
   const c = createCombat({
@@ -379,15 +387,25 @@ check("orbit cuts when you close in and aim", aimed[0] > 40);
   const p = c.state.players[0];
   p.x = 40;
   p.y = -20;
-  c.setInput("p", { mx: 0, my: 0, aim: 0.4, fire: false });
+  c.setInput("p", { mx: 0, my: 0, aim: 0.4, fire: false, reach: 80 });
   c.tick(1 / 60);
-  check("blades leave the player toward the aim", c.state.blades.length === 3 && c.state.blades.every((b) => {
-    const dist = Math.hypot(b.x - p.x, b.y - p.y);
-    let diff = Math.atan2(b.y - p.y, b.x - p.x) - 0.4;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    return Math.abs(dist - 96) < 2 && Math.abs(diff) < 0.5;
-  }));
+  const near = orbitFocus(c.state.blades);
+  check("three orbs circle the pointer", c.state.blades.length === 3 && c.state.blades.every((b) => {
+    const around = Math.hypot(b.x - near.x, b.y - near.y);
+    return Math.abs(around - 34) < 1;
+  }) && Math.abs(Math.hypot(near.x - p.x, near.y - p.y) - 80) < 1);
+  const spun = c.state.blades.map((b) => Math.atan2(b.y - near.y, b.x - near.x)).sort((a, b) => a - b);
+  const gaps = [spun[1] - spun[0], spun[2] - spun[1], spun[0] + Math.PI * 2 - spun[2]];
+  check("orbs are spaced around the pointer", gaps.every((g) => Math.abs(g - (Math.PI * 2) / 3) < 0.05));
+  c.setInput("p", { mx: 0, my: 0, aim: 0.4, fire: false, reach: 900 });
+  c.tick(1 / 60);
+  const far = orbitFocus(c.state.blades);
+  check("pointer reach stops at half the stage", Math.abs(Math.hypot(far.x - p.x, far.y - p.y) - ARENA.r) < 1);
+  p.x = 110;
+  p.y = 25;
+  c.tick(1 / 60);
+  const moved = orbitFocus(c.state.blades);
+  check("orbs follow the player", Math.abs(moved.x - (p.x + Math.cos(0.4) * ARENA.r)) < 1 && Math.abs(moved.y - (p.y + Math.sin(0.4) * ARENA.r)) < 1);
   const shotc = createCombat({
     players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, skill: "basic" }, hp: 100 }],
     spec: { name: "的", enemies: [{ name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 80, hitR: 10, guns: [] }] },
