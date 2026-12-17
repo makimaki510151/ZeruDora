@@ -411,14 +411,38 @@ export function draw(ctx, view, opt = {}) {
   for (const s of view.shots || []) {
     drawBullet(ctx, { x: s.x, y: s.y, r: s.r, color: s.color, shape: "core" });
   }
+  const orbits = new Map();
   for (const b of view.blades || []) {
-    const [x, y] = world(b.x, b.y);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = b.color || "#f2efe6";
-    ctx.rotate(view.t * 6);
-    ctx.fillRect(-11, -3, 22, 6);
-    ctx.restore();
+    const key = `${b.color}|${Math.round(b.fx ?? b.x)}|${Math.round(b.fy ?? b.y)}`;
+    if (!orbits.has(key)) orbits.set(key, []);
+    orbits.get(key).push(b);
+  }
+  for (const group of orbits.values()) {
+    const focus = group[0];
+    const fx = focus.fx ?? focus.x;
+    const fy = focus.fy ?? focus.y;
+    const ring = Math.hypot(focus.x - fx, focus.y - fy);
+    const [gx, gy] = world(fx, fy);
+    if (ring > 6) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, ring, 0, Math.PI * 2);
+      ctx.strokeStyle = focus.color || "#f2efe6";
+      ctx.globalAlpha = 0.38;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    for (const b of group) {
+      const [x, y] = world(b.x, b.y);
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = b.color || "#f2efe6";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x - 2, y - 2, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,244,220,0.9)";
+      ctx.fill();
+    }
   }
   for (const boom of view.booms || []) {
     const [x, y] = world(boom.x, boom.y);

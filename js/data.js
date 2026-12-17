@@ -180,7 +180,7 @@ export const SKILLS = {
   orbit: {
     id: "orbit",
     name: "環刃",
-    blurb: "自分のまわりで、見ているほうを刃が往復する。近づいて向けると切れる。",
+    blurb: "マウスで指した位置を中心に、三つの玉が回る。距離は指した場所に合わせ、ステージの半分まで。",
     type: "orbit",
     dmg: 1.05,
   },
@@ -720,6 +720,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-17-orbit-reach",
+    date: "2026.12.17",
+    title: "環刃の玉",
+    items: [
+      "環刃は、マウスで指した位置を中心に三つの玉が回る。",
+      "中心までの距離はマウスの位置で変わり、ステージの半分が上限。",
+    ],
+  },
   {
     id: "2026-12-17-aim",
     date: "2026.12.17",
