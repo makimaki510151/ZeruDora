@@ -721,6 +721,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 
 export const PATCHES = [
   {
+    id: "2026-12-17-hub-stash",
+    date: "2026.12.17",
+    title: "拠点の持ち物",
+    items: [
+      "拠点の持ち物も、効果と説明を一行に収め、操作はその下に置いた。",
+    ],
+  },
+  {
     id: "2026-12-17-orbit-reach",
     date: "2026.12.17",
     title: "環刃の玉",
