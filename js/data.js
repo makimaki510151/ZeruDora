@@ -722,6 +722,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 
 export const PATCHES = [
   {
+    id: "2026-12-17-stash-lines",
+    date: "2026.12.17",
+    title: "持ち物の並び",
+    items: [
+      "装備を選ぶ画面の持ち物は、効果と説明を一行に収め、操作はその下に置いた。",
+    ],
+  },
+  {
     id: "2026-12-17-hands",
     date: "2026.12.17",
     title: "操作と復活",
