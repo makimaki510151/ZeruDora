@@ -213,8 +213,7 @@ function spawnShots(state, body, skill, aim) {
   const angles = [];
   for (let i = 0; i < pellets; i++) {
     let ang = aim;
-    if (skill.ring) ang = (i / pellets) * Math.PI * 2;
-    else if (pellets > 1) ang += (i - (pellets - 1) / 2) * (skill.spread / Math.max(1, pellets - 1));
+    if (pellets > 1) ang += (i - (pellets - 1) / 2) * ((skill.spread || 0) / Math.max(1, pellets - 1));
     angles.push(ang);
   }
   if (skill.back) angles.push(aim + Math.PI);
@@ -222,15 +221,26 @@ function spawnShots(state, body, skill, aim) {
 }
 
 function coolFire(state, body, skill, aim, step) {
-  if (!body.input.fire) {
-    if (body.fireCd > 0) body.fireCd -= step;
-    return;
-  }
   body.fireCd -= step;
   if (body.fireCd <= 0) {
     spawnShots(state, body, skill, aim);
     body.fireCd = skill.cd / rateMul(body);
   }
+}
+
+function placeBlades(p, aim) {
+  const reach = 96;
+  const spin = p.orbitAng || 0;
+  const blades = [];
+  for (let i = 0; i < 3; i++) {
+    const a = aim + Math.sin(spin + (i * Math.PI * 2) / 3) * 0.42;
+    blades.push({
+      x: p.x + Math.cos(a) * reach,
+      y: p.y + Math.sin(a) * reach,
+      a,
+    });
+  }
+  return blades;
 }
 
 function stepShot(state, shot, step) {
@@ -1171,7 +1181,7 @@ export function createCombat({ players, spec, seed, trap }) {
       const skill = activeSkill(p);
       let aim = p.input.aim || 0;
       if ((p.debuffs.confuse?.potency || 0) > 0.38) aim += Math.PI;
-      if (skill.type === "laser" && p.input.fire) {
+      if (skill.type === "laser") {
         const atk = attackScale(p) * skill.dmg;
         state.lasers.push({ x: p.x, y: p.y, a: aim, color: p.color, w: 16 });
         for (const e of state.enemies) {
@@ -1193,56 +1203,41 @@ export function createCombat({ players, spec, seed, trap }) {
           if (beamHits(p, ally, aim)) reviveGain(state, ally, p.id, 40 * step, false);
         }
       } else if (skill.type === "orbit") {
-        const firing = !!p.input.fire;
-        const targetR = firing ? ARENA.r + 34 : 78;
-        p.orbitRad = p.orbitRad == null ? targetR : p.orbitRad + (targetR - p.orbitRad) * Math.min(1, step * 9);
-        p.orbitAng += step * (firing ? 2.45 : 0.65);
-        for (let i = 0; i < 3; i++) {
-          const a = p.orbitAng + (i * Math.PI * 2) / 3;
-          const x = Math.cos(a) * p.orbitRad;
-          const y = Math.sin(a) * p.orbitRad;
-          state.blades.push({ x, y, color: p.color });
-          if (!firing || p.orbitRad < ARENA.r + 8) continue;
+        p.orbitAng = (p.orbitAng || 0) + step * 2.8;
+        const blades = placeBlades(p, aim);
+        blades.forEach((blade, i) => {
+          state.blades.push({ x: blade.x, y: blade.y, color: p.color });
           for (const e of state.enemies) {
             if (e.hp <= 0) continue;
             const ep = enemyPos(e);
-            let diff = Math.atan2(ep.y, ep.x) - aim;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            if (Math.abs(diff) > 0.8) continue;
             const key = `${p.id}:${i}`;
-            if (Math.hypot(ep.x - x, ep.y - y) < e.hitR + 14 && (e.bladeStamp[key] || 0) <= state.t) {
+            if (Math.hypot(ep.x - blade.x, ep.y - blade.y) < e.hitR + 16 && (e.bladeStamp[key] || 0) <= state.t) {
               hurtEnemy(state, e, attackScale(p) * skill.dmg, p.id);
               e.bladeStamp[key] = state.t + 0.48;
             }
           }
-        }
+        });
         for (const ally of downedAllies(state, p.id)) {
           ally.bladeStamp = ally.bladeStamp || {};
-          for (let i = 0; i < 3; i++) {
-            const a = p.orbitAng + (i * Math.PI * 2) / 3;
-            const x = Math.cos(a) * p.orbitRad;
-            const y = Math.sin(a) * p.orbitRad;
+          blades.forEach((blade, i) => {
             const key = `${p.id}:${i}`;
-            if (Math.hypot(ally.x - x, ally.y - y) < bodyRadius(ally) + 14 && (ally.bladeStamp[key] || 0) <= state.t) {
+            if (Math.hypot(ally.x - blade.x, ally.y - blade.y) < bodyRadius(ally) + 16 && (ally.bladeStamp[key] || 0) <= state.t) {
               reviveGain(state, ally, p.id, 12, true);
               ally.bladeStamp[key] = state.t + 0.48;
             }
-          }
+          });
         }
       } else if (skill.type === "ward") {
-        if (p.input.fire) {
-          state.lasers.push({ x: p.x, y: p.y, a: aim, color: p.color, w: 34, len: 108 });
-          for (const b of state.bullets) {
-            const dx = b.x - p.x;
-            const dy = b.y - p.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 118 || dist < 1) continue;
-            let diff = Math.atan2(dy, dx) - aim;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            if (Math.abs(diff) < 0.4) b.life = 0;
-          }
+        state.lasers.push({ x: p.x, y: p.y, a: aim, color: p.color, w: 34, len: 108 });
+        for (const b of state.bullets) {
+          const dx = b.x - p.x;
+          const dy = b.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 118 || dist < 1) continue;
+          let diff = Math.atan2(dy, dx) - aim;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) < 0.4) b.life = 0;
         }
         coolFire(state, p, skill, aim, step);
       } else {
