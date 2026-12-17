@@ -70,6 +70,8 @@ h1 { font-size: clamp(48px, 8vw, 88px); margin: 0; line-height: 0.9; }
 h2 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 6px; }
 h3 { margin: 0 0 8px; font-size: 18px; }
 .kicker { margin: 0 0 8px; color: var(--brass-2); letter-spacing: 0.18em; font-size: 12px; }
+.item:not(.empty) .kicker { color: #4a3018; font-weight: 700; }
+.item:not(.empty) .fine { color: #4e453c; }
 .lead { font-size: 16px; line-height: 1.7; max-width: 42em; color: #efe4d0; }
 .fine, .muted { color: #b7aa96; font-size: 13px; line-height: 1.6; }
 .banner { color: #f0c2a4; }
@@ -149,8 +151,8 @@ input {
   padding: 10px 12px;
   background: rgba(243, 234, 215, 0.04);
 }
-.gear-list li.tier-2, .stash-list li.tier-2 { border-color: rgba(31, 107, 92, 0.7); }
-.gear-list li.tier-3, .stash-list li.tier-3 { border-color: rgba(166, 132, 78, 0.85); }
+.track > div.revive { background: #3ecfb4; }
+.hp-num.revive { color: #9ff3e4; }
 .gear-list li > div, .stash-list li > div { min-width: 0; }
 .gear-name { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .gear-name b, .gear-name h3 { margin: 0; }
@@ -252,15 +254,13 @@ input {
 .door-elite { background: #f6dfd6; }
 .door-spring { background: #d7ebe4; border-color: #1f6b5c; }
 .door-mystery { background: #efe6d4; border-style: dashed; border-color: #8a7044; }
-.door-box3 { background: #f8e7c4; }
+.pad-focus { outline: 2px solid var(--brass-2); outline-offset: 2px; }
 .pips { display: flex; gap: 4px; min-height: 12px; }
 .party { margin: 10px 0; }
 .pchip { display: flex; gap: 8px; align-items: center; min-width: 180px; }
 .pchip .track { flex: 1; }
 .trail { color: #b7aa96; min-height: 1.2em; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item { background: var(--paper); color: var(--ink); border-radius: 18px; padding: 16px 18px; margin: 12px 0; }
-.item.tier-3 { box-shadow: inset 0 0 0 2px var(--brass); }
-.item.tier-2 { box-shadow: inset 0 0 0 2px var(--verdigris); }
 .boss-list, .codex { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-content: start; }
 .boss-list article, .codex article { border-top: 1px solid rgba(230, 211, 164, 0.25); padding-top: 10px; }
 .combat-wrap {

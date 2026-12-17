@@ -7,9 +7,9 @@ export const FLOOR_STEPS = [3, 3, 4, 4];
 const TYPE_META = {
   battle: ["通常戦闘", "勝つと宝箱が1〜2個"],
   elite: ["強敵戦闘", "デバフが重い。宝箱は2〜4個"],
-  box1: ["宝箱 I", "粗末な装備"],
-  box2: ["宝箱 II", "上質な装備"],
-  box3: ["宝箱 III", "深環の装備"],
+  box1: ["宝箱1", "装備が1つ出る"],
+  box2: ["宝箱2", "装備が2つ出る"],
+  box3: ["宝箱3", "装備が3つ出る"],
   event: ["イベント", "入ってから中身がわかる"],
   mystery: ["謎", "得か、損か、戦闘か"],
   spring: ["癒しの泉", "最大体力の七割が戻る"],
@@ -17,24 +17,15 @@ const TYPE_META = {
 
 const EVENTS = ["spring", "grind", "trade", "gamble", "purify", "echo"];
 
-function chestTier(elite, floor, rng) {
-  const r = rng();
-  const bump = (floor - 1) * 0.06;
-  if (elite) {
-    if (r < 0.2 + bump) return 3;
-    if (r < 0.75) return 2;
-    return floor >= 3 ? 2 : 1;
-  }
-  if (r < 0.07 + bump * 0.6) return 3;
-  if (r < 0.36 + bump) return 2;
-  return 1;
+function plainChests(n) {
+  const chests = [];
+  for (let i = 0; i < n; i++) chests.push({ tier: 1 });
+  return chests;
 }
 
-function battleChests(elite, floor, rng) {
+function battleChests(elite, rng) {
   const n = elite ? 2 + Math.floor(rng() * 3) : 1 + (rng() < 0.62 ? 1 : 0);
-  const chests = [];
-  for (let i = 0; i < n; i++) chests.push({ tier: chestTier(elite, floor, rng) });
-  return chests;
+  return plainChests(n);
 }
 
 function rollType(floor, step, steps, rng) {
@@ -65,13 +56,13 @@ function makeNode(type, floor, rng) {
   if (type === "battle" || type === "elite") {
     const elite = type === "elite";
     node.fight = rollFight(floor, elite, rng);
-    node.chests = battleChests(elite, floor, rng);
+    node.chests = battleChests(elite, rng);
   } else if (type === "box1") {
-    node.chests = [{ tier: rng() < 0.22 ? 2 : 1 }];
+    node.chests = plainChests(1);
   } else if (type === "box2") {
-    node.chests = [{ tier: rng() < 0.3 ? 3 : 2 }];
+    node.chests = plainChests(2);
   } else if (type === "box3") {
-    node.chests = [{ tier: 3 }];
+    node.chests = plainChests(3);
   } else if (type === "event") {
     node.event = pick(EVENTS, rng);
   } else if (type === "spring") {
@@ -79,12 +70,12 @@ function makeNode(type, floor, rng) {
   } else if (type === "mystery") {
     const r = rng();
     if (r < 0.36) {
-      node.mystery = { kind: "chest", chests: [{ tier: rng() < 0.3 ? 3 : 2 }] };
+      node.mystery = { kind: "chest", chests: plainChests(1) };
     } else if (r < 0.62) {
       node.mystery = {
         kind: "ambush",
         fight: rollFight(floor, true, rng),
-        chests: battleChests(true, floor, rng),
+        chests: battleChests(true, rng),
       };
     } else if (r < 0.76) {
       node.mystery = {
@@ -128,7 +119,7 @@ export function generateDungeon(seed) {
 }
 
 export function hoardChests() {
-  return [{ tier: 2 }, { tier: 3 }, { tier: 2 }, { tier: 3 }, { tier: 3 }];
+  return plainChests(5);
 }
 
 export function choiceAt(dungeon, floor, step, index) {

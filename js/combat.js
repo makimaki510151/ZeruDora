@@ -102,6 +102,42 @@ function applyDebuff(body, id, power) {
   };
 }
 
+export function reviveNeedFor(downs) {
+  return 36 * Math.max(1, downs || 1);
+}
+
+function knockDown(state, body) {
+  body.hp = 0;
+  if (state.players.filter((p) => !p.left).length <= 1) {
+    body.dead = true;
+    body.down = 0;
+    return;
+  }
+  body.dead = false;
+  body.downs = (body.downs || 0) + 1;
+  body.revive = 0;
+  body.reviveNeed = reviveNeedFor(body.downs);
+  body.down = 16;
+}
+
+function reviveGain(state, ally, owner, gain, mark) {
+  if (!owner || owner === ally.id || gain <= 0) return;
+  if (ally.dead || ally.left || ally.hp > 0 || ally.down <= 0) return;
+  ally.revive += gain;
+  if (mark) state.floats.push({ x: ally.x, y: ally.y - 16, text: "＋", age: 0, color: "#9ff3e4" });
+  if (ally.revive < (ally.reviveNeed || reviveNeedFor(ally.downs))) return;
+  ally.down = 0;
+  ally.hp = Math.max(1, Math.round(ally.maxHp * 0.35));
+  ally.revive = 0;
+  ally.hurt = 0.7;
+  ally.debuffs = {};
+  state.floats.push({ x: ally.x, y: ally.y - 18, text: "復活", age: 0, color: "#9ff3e4" });
+}
+
+function downedAllies(state, owner) {
+  return state.players.filter((p) => p.id !== owner && !p.dead && !p.left && p.hp <= 0 && p.down > 0);
+}
+
 function hurtPlayer(state, body, dmg, debuff, power) {
   if (body.dead || body.left || body.hp <= 0 || body.hurt > 0) return;
   const amount = dmg * damageTakenMul(body);
@@ -111,11 +147,7 @@ function hurtPlayer(state, body, dmg, debuff, power) {
     state.floats.push({ x: body.x, y: body.y - 16, text: String(Math.max(1, Math.round(amount))), age: 0, color: "#ffe1c4" });
   }
   applyDebuff(body, debuff, power);
-  if (body.hp <= 0) {
-    body.hp = 0;
-    if (state.players.filter((p) => !p.left).length <= 1) body.dead = true;
-    else body.down = 12;
-  }
+  if (body.hp <= 0) knockDown(state, body);
 }
 
 function hurtEnemy(state, enemy, amount, owner) {
@@ -216,6 +248,9 @@ function stepShot(state, shot, step) {
         if (e.hp <= 0) continue;
         const ep = enemyPos(e);
         if (Math.hypot(ep.x - shot.x, ep.y - shot.y) <= 40 + e.hitR) hurtEnemy(state, e, shot.dmg * 0.45, shot.owner);
+      }
+      for (const ally of downedAllies(state, shot.owner)) {
+        if (Math.hypot(ally.x - shot.x, ally.y - shot.y) <= 40 + bodyRadius(ally)) reviveGain(state, ally, shot.owner, 12, true);
       }
     }
     return;
@@ -339,7 +374,37 @@ function explode(state, shot) {
       hurtEnemy(state, e, shot.dmg * fall, shot.owner);
     }
   }
+  for (const ally of downedAllies(state, shot.owner)) {
+    if (shot.revived?.has(ally.id)) continue;
+    if (Math.hypot(ally.x - shot.x, ally.y - shot.y) <= shot.explode + bodyRadius(ally)) {
+      reviveGain(state, ally, shot.owner, 12, true);
+    }
+  }
   state.booms.push({ x: shot.x, y: shot.y, r: shot.explode, age: 0 });
+}
+
+function touchRevive(state, shot) {
+  if (!shot.owner) return;
+  shot.revived = shot.revived || new Set();
+  for (const ally of downedAllies(state, shot.owner)) {
+    if (shot.revived.has(ally.id)) continue;
+    if (Math.hypot(shot.x - ally.x, shot.y - ally.y) <= shot.r + bodyRadius(ally) + 4) {
+      shot.revived.add(ally.id);
+      reviveGain(state, ally, shot.owner, 12, true);
+    }
+  }
+}
+
+function beamHits(body, ally, aim) {
+  const dx = ally.x - body.x;
+  const dy = ally.y - body.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
+  let diff = ang - aim;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const lateral = Math.abs(Math.sin(diff)) * dist;
+  return Math.cos(diff) > 0 && lateral < bodyRadius(ally) + 12 && dist < ARENA.r + 30;
 }
 
 function fireGun(state, enemy, g) {
@@ -1020,7 +1085,9 @@ export function createCombat({ players, spec, seed, trap }) {
         down: 0,
         dead: false,
         left: false,
+        downs: p.downs || 0,
         revive: 0,
+        reviveNeed: 0,
         fireCd: 0,
         orbitAng: rng() * 6,
         debuffs: {},
@@ -1078,28 +1145,15 @@ export function createCombat({ players, spec, seed, trap }) {
       const burn = p.debuffs.burn?.potency || 0;
       if (poison) p.hp -= p.maxHp * 0.075 * Math.min(1.3, poison) * step;
       if (burn) p.hp -= p.maxHp * 0.048 * Math.min(1.3, burn) * step;
-      if (p.hp <= 0) {
-        p.hp = 0;
-        if (state.players.filter((pl) => !pl.left).length <= 1) p.dead = true;
-        else p.down = 12;
-      }
+      if (p.hp <= 0) knockDown(state, p);
     }
 
     for (const p of state.players) {
       if (p.down > 0 && !p.dead && !p.left) {
         p.down -= step;
-        const helper = state.players.find(
-          (o) => o !== p && !o.dead && !o.left && o.hp > 0 && Math.hypot(o.x - p.x, o.y - p.y) < 54,
-        );
-        p.revive = helper ? p.revive + step : 0;
-        if (p.revive >= 1.15) {
-          p.down = 0;
-          p.hp = Math.max(1, p.maxHp * 0.35);
-          p.revive = 0;
-          p.hurt = 0.7;
-          p.debuffs = {};
-        } else if (p.down <= 0 && p.hp <= 0) {
+        if (p.down <= 0 && p.hp <= 0) {
           p.dead = true;
+          p.down = 0;
         }
         continue;
       }
@@ -1108,11 +1162,7 @@ export function createCombat({ players, spec, seed, trap }) {
       const bleed = p.debuffs.bleed?.potency || 0;
       if (bleed && (before || p.moving) && p.hp > 0) {
         p.hp -= p.maxHp * 0.09 * Math.min(1.3, bleed) * step;
-        if (p.hp <= 0) {
-          p.hp = 0;
-          if (state.players.filter((pl) => !pl.left).length <= 1) p.dead = true;
-          else p.down = 12;
-        }
+        if (p.hp <= 0) knockDown(state, p);
       }
     }
 
@@ -1139,6 +1189,9 @@ export function createCombat({ players, spec, seed, trap }) {
             hurtEnemy(state, e, atk * step, p.id);
           }
         }
+        for (const ally of downedAllies(state, p.id)) {
+          if (beamHits(p, ally, aim)) reviveGain(state, ally, p.id, 40 * step, false);
+        }
       } else if (skill.type === "orbit") {
         const firing = !!p.input.fire;
         const targetR = firing ? ARENA.r + 34 : 78;
@@ -1161,6 +1214,19 @@ export function createCombat({ players, spec, seed, trap }) {
             if (Math.hypot(ep.x - x, ep.y - y) < e.hitR + 14 && (e.bladeStamp[key] || 0) <= state.t) {
               hurtEnemy(state, e, attackScale(p) * skill.dmg, p.id);
               e.bladeStamp[key] = state.t + 0.48;
+            }
+          }
+        }
+        for (const ally of downedAllies(state, p.id)) {
+          ally.bladeStamp = ally.bladeStamp || {};
+          for (let i = 0; i < 3; i++) {
+            const a = p.orbitAng + (i * Math.PI * 2) / 3;
+            const x = Math.cos(a) * p.orbitRad;
+            const y = Math.sin(a) * p.orbitRad;
+            const key = `${p.id}:${i}`;
+            if (Math.hypot(ally.x - x, ally.y - y) < bodyRadius(ally) + 14 && (ally.bladeStamp[key] || 0) <= state.t) {
+              reviveGain(state, ally, p.id, 12, true);
+              ally.bladeStamp[key] = state.t + 0.48;
             }
           }
         }
@@ -1258,6 +1324,7 @@ export function createCombat({ players, spec, seed, trap }) {
         explode(state, shot);
         continue;
       }
+      touchRevive(state, shot);
       let consumed = false;
       for (const e of state.enemies) {
         if (e.hp <= 0 || shot.hit.has(e.id)) continue;
@@ -1312,7 +1379,9 @@ export function createCombat({ players, spec, seed, trap }) {
         down: p.down,
         dead: p.dead,
         left: p.left,
+        downs: p.downs || 0,
         revive: p.revive,
+        reviveNeed: p.reviveNeed || 0,
         aim: p.input.aim,
         debuffs: Object.fromEntries(
           Object.entries(p.debuffs).map(([id, v]) => [id, { potency: v.potency, time: v.time }]),
@@ -1403,7 +1472,9 @@ export function packSnap(view) {
       down: Math.round(p.down * 10) / 10,
       dead: p.dead ? 1 : 0,
       left: p.left ? 1 : 0,
+      downs: p.downs || 0,
       revive: Math.round(p.revive * 100) / 100,
+      rn: p.reviveNeed || 0,
       aim: Math.round((p.aim || 0) * 100) / 100,
       db: Object.entries(p.debuffs).map(([id, v]) => [id, Math.round(v.potency * 100) / 100, Math.round(v.time * 10) / 10]),
     })),
@@ -1463,7 +1534,9 @@ export function unpackSnap(snap, meta, roster) {
         down: p.down,
         dead: !!p.dead,
         left: !!p.left,
+        downs: p.downs || 0,
         revive: p.revive,
+        reviveNeed: p.rn || 0,
         aim: p.aim,
         debuffs,
       };

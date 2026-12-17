@@ -20,37 +20,21 @@ const NOUN = {
   waist: ["帯", "腰当て", "紐飾り", "腰布"],
 };
 
-const PREFIX = {
-  1: ["古びた", "薄い", "旅の"],
-  2: ["堅牢な", "磨かれた", "狩人の"],
-  3: ["深環の", "星鉄の", "契りの"],
-};
+const PREFIX = ["古い", "細い", "厚い", "静かな", "丸い", "白い", "長い", "短い"];
 
-const TIER_LABEL = { 1: "I", 2: "II", 3: "III" };
-const TIER_NAME = { 1: "粗末", 2: "上質", 3: "深環" };
+const HP_VALUES = [10, 20, 30, 40, 50];
 
-const HP_VALUES = {
-  1: [10, 20],
-  2: [20, 30, 40],
-  3: [30, 40, 50],
-};
-
-function resRange(tier) {
-  if (tier >= 3) return [32, 75];
-  if (tier === 2) return [16, 50];
-  return [1, 28];
-}
-
-function atkRange(tier) {
-  if (tier >= 3) return [3, 5];
-  if (tier === 2) return [2, 4];
-  return [1, 2];
-}
-
-function spdRange(tier) {
-  if (tier >= 3) return [3, 5];
-  if (tier === 2) return [2, 4];
-  return [1, 2];
+function dropSkills() {
+  const seen = new Set();
+  const all = [];
+  for (const tier of [1, 2, 3]) {
+    for (const id of skillPool(tier)) {
+      if (seen.has(id) || id === "basic") continue;
+      seen.add(id);
+      all.push(id);
+    }
+  }
+  return all;
 }
 
 export function emptyEquip() {
@@ -82,13 +66,12 @@ function repeatablePool(slot) {
   return pool;
 }
 
-function rollLine(kind, tier, rng) {
-  if (kind.k === "atk") return { k: "atk", v: irange(rng, ...atkRange(tier)) };
-  if (kind.k === "hp") return { k: "hp", v: pick(HP_VALUES[tier], rng) };
-  if (kind.k === "spd") return { k: "spd", v: irange(rng, ...spdRange(tier)) };
-  if (kind.k === "skill") return { k: "skill", v: pick(skillPool(tier), rng) };
-  const [lo, hi] = resRange(tier);
-  return { k: "res", id: kind.id, v: irange(rng, lo, hi) };
+function rollLine(kind, rng) {
+  if (kind.k === "atk") return { k: "atk", v: irange(rng, 1, 5) };
+  if (kind.k === "hp") return { k: "hp", v: pick(HP_VALUES, rng) };
+  if (kind.k === "spd") return { k: "spd", v: irange(rng, 1, 5) };
+  if (kind.k === "skill") return { k: "skill", v: pick(dropSkills(), rng) };
+  return { k: "res", id: kind.id, v: irange(rng, 8, 60) };
 }
 
 function chooseKinds(pool, count, rng) {
@@ -119,21 +102,20 @@ function chooseKinds(pool, count, rng) {
   return picked;
 }
 
-export function rollItem(tier, rng, forceSlot) {
-  const safeTier = tier >= 3 ? 3 : tier === 2 ? 2 : 1;
+export function rollItem(_tier, rng, forceSlot) {
   const slot = forceSlot || pick(SLOTS, rng);
   const count = rng() < 0.4 ? 2 : 3;
   const effects = [];
-  if (slot === "acc") effects.push(rollLine({ k: "skill" }, safeTier, rng));
+  if (slot === "acc") effects.push(rollLine({ k: "skill" }, rng));
   for (const kind of chooseKinds(repeatablePool(slot), count - effects.length, rng)) {
-    effects.push(rollLine(kind, safeTier, rng));
+    effects.push(rollLine(kind, rng));
   }
 
-  const name = `${pick(PREFIX[safeTier], rng)}${pick(NOUN[slot], rng)}`;
+  const name = `${pick(PREFIX, rng)}${pick(NOUN[slot], rng)}`;
   return {
     uid: `g${((rng() * 0xffffffff) >>> 0).toString(16)}${irange(rng, 10, 99)}`,
     slot,
-    tier: safeTier,
+    tier: 1,
     name,
     effects: effects.slice(0, 3),
   };
@@ -172,10 +154,6 @@ export function effectText(ef) {
   if (ef.k === "res") return `${DEBUFF_BY_ID[ef.id]?.name || ef.id}耐性 +${ef.v}%`;
   if (ef.k === "skill") return `攻撃変化：${SKILLS[ef.v]?.name || ef.v}`;
   return "";
-}
-
-export function tierMark(tier) {
-  return `${TIER_NAME[tier] || ""} ${TIER_LABEL[tier] || ""}`.trim();
 }
 
 export function skillInfo(id) {
