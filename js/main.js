@@ -22,7 +22,6 @@ import {
   publicStats,
   rollItem,
   skillInfo,
-  tierMark,
 } from "./items.js";
 import { hashStr, mulberry32, pick } from "./rng.js";
 import { draw, resizeCanvas } from "./render.js";
@@ -60,6 +59,7 @@ const S = {
   ctx: null,
   keys: new Set(),
   pointer: { down: false, aim: 0, mx: 0, my: 0, joy: false },
+  pad: { mx: 0, my: 0, aim: 0, aimOn: false, fire: false },
   joy: null,
   askRetreat: false,
   askAbort: false,
@@ -340,10 +340,159 @@ function gatherInput() {
     mx /= len;
     my /= len;
   }
+  mx += S.pad.mx || 0;
+  my += S.pad.my || 0;
+  const len2 = Math.hypot(mx, my);
+  if (len2 > 1) {
+    mx /= len2;
+    my /= len2;
+  }
   if (S.keys.has("q")) S.pointer.aim -= 0.04;
   if (S.keys.has("e")) S.pointer.aim += 0.04;
-  const fire = S.pointer.down || S.keys.has(" ") || S.keys.has("j");
+  if (S.pad.aimOn) S.pointer.aim = S.pad.aim;
+  const fire = S.pointer.down || S.keys.has(" ") || S.keys.has("j") || S.pad.fire;
   return { mx, my, aim: S.pointer.aim, fire };
+}
+
+function stickAxis(x, y) {
+  const m = Math.hypot(x || 0, y || 0);
+  if (m < 0.22) return { x: 0, y: 0 };
+  const s = Math.min(1, (m - 0.22) / 0.78);
+  return { x: (x / m) * s, y: (y / m) * s };
+}
+
+function buttonOn(gp, index) {
+  const b = gp?.buttons?.[index];
+  return !!(b && (b.pressed || b.value > 0.45));
+}
+
+function focusables() {
+  return [...app.querySelectorAll("button:not(:disabled)")].filter((el) => {
+    if (el.closest(".hidden")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+
+function markFocus(el) {
+  for (const node of app.querySelectorAll(".pad-focus")) node.classList.remove("pad-focus");
+  if (!el) return;
+  el.classList.add("pad-focus");
+  el.focus({ preventScroll: true });
+}
+
+function moveFocus(dx, dy) {
+  const nodes = focusables();
+  if (!nodes.length) return;
+  const cur = nodes.find((n) => n.classList.contains("pad-focus")) || (nodes.includes(document.activeElement) ? document.activeElement : null);
+  if (!cur) {
+    markFocus(nodes[0]);
+    return;
+  }
+  const r = cur.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const n of nodes) {
+    if (n === cur) continue;
+    const b = n.getBoundingClientRect();
+    const nx = b.left + b.width / 2 - cx;
+    const ny = b.top + b.height / 2 - cy;
+    const along = nx * dx + ny * dy;
+    if (along <= 12) continue;
+    const dist = Math.hypot(nx, ny) || 1;
+    if (along / dist < 0.4) continue;
+    const score = dist / (along / dist);
+    if (score < bestScore) {
+      bestScore = score;
+      best = n;
+    }
+  }
+  if (best) markFocus(best);
+}
+
+function confirmFocus() {
+  const nodes = focusables();
+  const cur = nodes.find((n) => n.classList.contains("pad-focus")) || (nodes.includes(document.activeElement) ? document.activeElement : null);
+  const target = cur || nodes.find((n) => n.classList.contains("primary")) || nodes[0];
+  if (target) target.click();
+}
+
+let padNavKey = "";
+let padNavAt = 0;
+
+function pollGamepad(now) {
+  const list = navigator.getGamepads?.() || [];
+  let gp = null;
+  for (const pad of list) {
+    if (pad && pad.connected) {
+      gp = pad;
+      break;
+    }
+  }
+  if (!gp) {
+    S.pad.mx = 0;
+    S.pad.my = 0;
+    S.pad.aimOn = false;
+    S.pad.fire = false;
+    return;
+  }
+  const play = S.screen === "combat" && !S.paused;
+  const stick = stickAxis(gp.axes?.[0], gp.axes?.[1]);
+  let mx = stick.x;
+  let my = stick.y;
+  if (play) {
+    if (buttonOn(gp, 14)) mx -= 1;
+    if (buttonOn(gp, 15)) mx += 1;
+    if (buttonOn(gp, 12)) my -= 1;
+    if (buttonOn(gp, 13)) my += 1;
+    const len = Math.hypot(mx, my);
+    if (len > 1) {
+      mx /= len;
+      my /= len;
+    }
+  }
+  S.pad.mx = mx;
+  S.pad.my = my;
+  const aim = stickAxis(gp.axes?.[2], gp.axes?.[3]);
+  S.pad.aimOn = aim.x !== 0 || aim.y !== 0;
+  if (S.pad.aimOn) S.pad.aim = Math.atan2(aim.y, aim.x);
+  S.pad.fire = play && (buttonOn(gp, 0) || buttonOn(gp, 5) || buttonOn(gp, 6) || buttonOn(gp, 7));
+  const edges = [];
+  for (let i = 0; i < (gp.buttons?.length || 0); i++) {
+    const on = buttonOn(gp, i);
+    if (on && !S.padPrev?.[i]) edges.push(i);
+  }
+  S.padPrev = [...(gp.buttons || [])].map((_, i) => buttonOn(gp, i));
+  if (edges.includes(9) && S.screen === "combat" && !S.net) S.paused = !S.paused;
+  if (play) return;
+  if (edges.includes(0)) confirmFocus();
+  if (edges.includes(1)) {
+    const back = app.querySelector("[data-act='back-title'], [data-act='to-hub'], [data-act='unpause']");
+    if (back && !back.disabled && back.getBoundingClientRect().width > 0) back.click();
+  }
+  let dir = null;
+  if (buttonOn(gp, 12)) dir = [0, -1];
+  else if (buttonOn(gp, 13)) dir = [0, 1];
+  else if (buttonOn(gp, 14)) dir = [-1, 0];
+  else if (buttonOn(gp, 15)) dir = [1, 0];
+  else if (Math.hypot(gp.axes?.[0] || 0, gp.axes?.[1] || 0) > 0.55) {
+    const ax = gp.axes[0];
+    const ay = gp.axes[1];
+    dir = Math.abs(ax) > Math.abs(ay) ? [Math.sign(ax), 0] : [0, Math.sign(ay)];
+  }
+  const key = dir ? dir.join(",") : "";
+  if (!key) {
+    padNavKey = "";
+  } else if (key !== padNavKey) {
+    padNavKey = key;
+    padNavAt = now + 320;
+    moveFocus(dir[0], dir[1]);
+  } else if (now >= padNavAt) {
+    padNavAt = now + 160;
+    moveFocus(dir[0], dir[1]);
+  }
 }
 
 function startLoop() {
@@ -523,19 +672,30 @@ function updateHud(view) {
   const partyHtml = view.players
     .filter((p) => !p.left)
     .map((p) => {
-      const ratio = p.maxHp ? Math.max(0, p.hp / p.maxHp) : 0;
-      const label = p.hp <= 0 ? (p.dead ? "脱落" : "戦闘不能") : `${Math.ceil(p.hp)}`;
-      return `<div class="pchip"><i style="background:${esc(p.color)}"></i><b>${esc(p.name)}</b><div class="track"><div style="width:${ratio * 100}%"></div></div><em>${label}</em></div>`;
+      const reviving = p.down > 0 && p.hp <= 0 && !p.dead;
+      const ratio = reviving
+        ? Math.max(0, Math.min(1, (p.revive || 0) / (p.reviveNeed || 1)))
+        : p.maxHp
+          ? Math.max(0, p.hp / p.maxHp)
+          : 0;
+      const label = p.dead ? "脱落" : reviving ? "復活" : `${Math.ceil(p.hp)}`;
+      return `<div class="pchip"><i style="background:${esc(p.color)}"></i><b>${esc(p.name)}</b><div class="track"><div class="${reviving ? "revive" : ""}" style="width:${ratio * 100}%"></div></div><em>${label}</em></div>`;
     })
     .join("");
   const banner = view.result === "win" ? "勝った" : view.result === "lose" ? "倒れた" : "";
+  const meReviving = me && me.down > 0 && me.hp <= 0 && !me.dead;
+  const selfNum = !me
+    ? ""
+    : meReviving
+      ? `復活 ${Math.ceil(me.revive || 0)} / ${me.reviveNeed || 0}`
+      : `${Math.ceil(Math.max(0, me.hp))} / ${me.maxHp}`;
   hud.innerHTML = `
     <div class="hud-top">${enemies}</div>
     <div class="hud-banner">${banner}</div>
     <div class="hud-bottom">
       <div class="hud-self">
         <strong>${esc(S.profile.name)}</strong>
-        <div class="hp-num">${me ? `${Math.ceil(Math.max(0, me.hp))} / ${me.maxHp}` : ""}</div>
+        <div class="hp-num${meReviving ? " revive" : ""}">${selfNum}</div>
         <div class="debuffs">${dbs || `<span class="muted">変調なし ・ ${esc(skill.name)}</span>`}</div>
       </div>
       <div class="hud-party">${partyHtml}</div>
@@ -639,6 +799,7 @@ function beginCombat(fight, chests, mystery) {
         color: colorFor(m.id, ids),
         stats: m.stats,
         hp: Math.min(m.stats.maxHp, S.run.party[m.id] ?? m.stats.maxHp),
+        downs: S.run.downs?.[m.id] || 0,
         bless: 1 + (S.run.bless || 0),
       })),
       spec,
@@ -653,8 +814,10 @@ function beginCombat(fight, chests, mystery) {
 
 function finishCombat(result) {
   if (!S.sim) return;
+  S.run.downs = S.run.downs || {};
   for (const p of S.sim.state.players) {
     if (p.left) continue;
+    S.run.downs[p.id] = p.downs || 0;
     S.run.party[p.id] = p.hp > 0 ? Math.ceil(p.hp) : Math.ceil(p.maxHp * 0.35);
   }
   const reward = S.run.reward || [];
@@ -842,6 +1005,7 @@ function beginDungeon() {
     nonce: 1,
     party: partyHp,
     maxSeen,
+    downs: {},
     bless: 0,
     trap: null,
     weaken: 1,
@@ -882,6 +1046,7 @@ function beginBoss(id) {
     nonce: 1,
     party: partyHp,
     maxSeen,
+    downs: {},
     bless: 0,
     trap: null,
     weaken: 1,
@@ -903,6 +1068,7 @@ function beginBoss(id) {
         color: colorFor(m.id, ids),
         stats: m.stats,
         hp: m.stats.maxHp,
+        downs: S.run.downs?.[m.id] || 0,
         bless: 1,
       })),
       spec,
@@ -1095,17 +1261,17 @@ const VIEWS = {
     return `<section class="sheet">
       <header class="sheet-head"><h2>遊び方</h2></header>
       <div class="sheet-scroll"><ul class="help">
-        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱 I〜III、癒しの泉、イベント、謎。種類は入る前に見える。泉は最大体力の七割を戻す。</li>
+        <li>分かれ道はいつも三つ。通常戦闘、強敵戦闘、宝箱1〜3、癒しの泉、イベント、謎。種類は入る前に見える。宝箱の数字は、出る装備の数で、品に優劣はない。泉は最大体力の七割を戻す。</li>
         <li>自分の体力は、自分の姿を見れば分かる。体の満ち方と、周りの環が残りの体力。</li>
         <li>攻撃の型はアクセに一つ。連射や光槍や榴弾は抑えめで、跳ねる・戻る・渦を巻く・盾になる、といった変わり種もある。</li>
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
-        <li>操作は WASD か矢印で移動、マウスで照準、Q と E でも照準を回せる。クリックかスペースで射撃。触れる画面は左で移動、右で照準して撃つ。</li>
+        <li>操作は WASD か矢印、または左スティックで移動。照準はマウス、右スティック、Q と E。射撃はクリック、スペース、R、A。メニューは十字か左スティックで動き、A で決める。触れる画面は左で移動、右で照準して撃つ。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
         <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。同じ効果は一つの装備に2つ、または3つ重なることがある。攻撃の変化はアクセに一つだけ付く。</li>
         <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>
         <li>階層は5つ。4階層を抜けると、5階層は宝箱だけの宝物庫で、踏破になる。倒れるとその階層の入口に戻る。装備は残る。</li>
         <li>深層の影は三体で、動きも弾も床の仕掛けも別々だ。光っているあいだはまだ傷つかない。ダメージのない厚い弾でも変調が付く。暗闇は、自分の周りだけが見え、外側はまったく見えなくなる。</li>
-        <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に寄ると助け起こせる。</li>
+        <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に攻撃を当てると復活ゲージが貯まる。倒れるほど、その人のゲージは長くなる。</li>
       </ul></div>
       <div class="sheet-actions"><button class="primary" type="button" data-act="back-title">戻る</button></div>
     </section>`;
@@ -1271,7 +1437,7 @@ const VIEWS = {
       <div id="hud"></div>
       ${leave}
       <div id="pause" class="pause${S.paused ? "" : " hidden"}"><p>中断中</p><button type="button" data-act="unpause">再開</button><button type="button" data-act="retreat">拠点へ</button></div>
-      <p class="combat-hint">移動 WASD ・ 照準はマウスか Q/E ・ 射撃は押している間。狭い画面は左で移動、右で撃つ。</p>
+      <p class="combat-hint">移動 WASD・左スティック。照準はマウス・右スティック・Q/E。射撃はクリック、スペース、R、A。</p>
     </section>`;
   },
   loot() {
@@ -1294,7 +1460,7 @@ const VIEWS = {
       <header class="sheet-head">
         <div>
           <p class="kicker">${esc(S.run.loot?.title || "宝箱")} ${S.lootIndex + 1} / ${chests.length}</p>
-          <h2>${esc(tierMark(item.tier))}の品</h2>
+          <h2>${esc(item.name)}</h2>
         </div>
         <p class="fine">${S.net ? "全員に同じ品。装備する・しまう・手放すは自分で決める。" : "装備する、しまう、手放すから選ぶ。"}</p>
       </header>
@@ -1403,7 +1569,7 @@ function gearRow(slot) {
     : "";
   return `<li class="${item ? `tier-${item.tier}` : "empty-row"}">
     <div>
-      <div class="gear-name">${slotBadge(slot)}${item ? `<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small>` : `<b class="muted">空</b>`}</div>
+      <div class="gear-name">${slotBadge(slot)}${item ? `<b>${esc(item.name)}</b>` : `<b class="muted">空</b>`}</div>
       ${item ? `<ul class="gear-fx">${effectItems(item)}</ul>` : ""}
     </div>
     ${action}
@@ -1414,7 +1580,7 @@ function stashRow(item, index) {
   const worn = S.profile.equip[item.slot];
   return `<li class="tier-${item.tier}">
     <div>
-      <div class="gear-name">${slotBadge(item.slot)}<b>${esc(item.name)}</b><small>${esc(tierMark(item.tier))}</small></div>
+      <div class="gear-name">${slotBadge(item.slot)}<b>${esc(item.name)}</b></div>
       <ul class="gear-fx">${effectItems(item)}</ul>
       ${worn ? `<p class="fine">いまの${esc(SLOT_LABEL[item.slot])}は ${esc(worn.name)}</p>` : ""}
     </div>
@@ -1431,7 +1597,7 @@ function offerPiece(item, title, slot) {
     return `<article class="item empty"><p class="kicker">${esc(title)}</p>${part ? slotBadge(part) : ""}<h3>空</h3><p class="fine">この部位には何もついていない。</p></article>`;
   }
   return `<article class="item tier-${item.tier}">
-    <p class="kicker">${esc(title)} ・ ${esc(tierMark(item.tier))}</p>
+    <p class="kicker">${esc(title)}</p>
     <div class="gear-name">${slotBadge(part)}<h3>${esc(item.name)}</h3></div>
     <ul class="gear-fx">${effectItems(item)}</ul>
   </article>`;
@@ -1744,5 +1910,13 @@ window.addEventListener("resize", () => {
   if (canvas && S.screen === "combat") S.ctx = resizeCanvas(canvas);
 });
 
-if (new URLSearchParams(location.search).get("debug") === "1") window.__Z = S;
+if (new URLSearchParams(location.search).get("debug") === "1") {
+  window.__Z = S;
+  window.__ZPaint = paint;
+}
+const padLoop = (now) => {
+  pollGamepad(now);
+  requestAnimationFrame(padLoop);
+};
+requestAnimationFrame(padLoop);
 paint();

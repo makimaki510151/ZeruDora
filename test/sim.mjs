@@ -1,7 +1,7 @@
 import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, realizeFight, rollFight } from "../js/data.js";
-import { FLOOR_STEPS, generateDungeon } from "../js/dungeon.js";
-import { SLOTS, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
-import { ARENA, createCombat, enemyPos, resistFactor, speedOf, stepBody } from "../js/combat.js";
+import { FLOOR_STEPS, generateDungeon, hoardChests } from "../js/dungeon.js";
+import { SLOTS, baseStats, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
+import { ARENA, createCombat, enemyPos, resistFactor, reviveNeedFor, speedOf, stepBody } from "../js/combat.js";
 import { mulberry32 } from "../js/rng.js";
 
 let failed = 0;
@@ -121,6 +121,11 @@ equip.body = findWith("body", "hp");
 equip.legs = findWith("legs", "spd");
 equip.acc = findWith("acc", "skill");
 check("primary effects still drop", !!(equip.arms && equip.body && equip.legs && equip.acc));
+const ranked = [];
+for (let i = 0; i < 40; i++) ranked.push(rollItem((i % 3) + 1, mulberry32(80 + i), "head").name);
+check("drops have no rank name", ranked.every((n) => !/粗末|上質|深環/.test(n)));
+const hoard = hoardChests();
+check("hoard is five equal chests", hoard.length === 5 && hoard.every((c) => c.tier === 1));
 const stats = computeStats(equip);
 check("atk grows", stats.atk > 8);
 check("hp grows", stats.maxHp > 100);
@@ -158,7 +163,10 @@ d1.floors.forEach((floor, i) => {
       if (node.type === "spring") check("spring is a fountain", node.event === "fountain" && node.label === "癒しの泉" && !node.fight);
       if (node.type === "battle") check("normal chests", node.chests.length >= 1 && node.chests.length <= 2);
       if (node.type === "elite") check("elite chests", node.chests.length >= 2 && node.chests.length <= 4);
-      if (node.type === "box1" || node.type === "box2" || node.type === "box3") check("one box", node.chests.length === 1);
+      if (node.type === "battle" || node.type === "elite") check("fight drops are unranked", node.chests.every((c) => c.tier === 1));
+      if (node.type === "box1") check("one chest", node.label === "宝箱1" && node.chests.length === 1 && node.chests.every((c) => c.tier === 1));
+      if (node.type === "box2") check("two chests", node.label === "宝箱2" && node.chests.length === 2);
+      if (node.type === "box3") check("three chests", node.label === "宝箱3" && node.chests.length === 3);
       if (node.fight) check("fight ids", node.fight.enemies.every((id) => ENEMIES[id]));
       if (node.mystery?.fight) check("mystery ids", node.mystery.fight.enemies.every((id) => ENEMIES[id]));
     }
@@ -561,6 +569,47 @@ check("solo geared does not clear floor4 in a short fight", r4solo.result !== "w
 check("prepared party clears floor4", r4g.result === "win");
 check("unprepared boss does not fall", nakedBoss.result !== "win");
 bossRuns.forEach((run, i) => check(`prepared party clears boss${i + 1}`, run.result === "win" && run.hp > 0));
+
+function quietFight(players) {
+  return createCombat({
+    players,
+    spec: {
+      name: "試",
+      enemies: [{ name: "的", shape: "core", color: "#ccc", hp: 99999, orbit: 0, gap: 40, hitR: 16, guns: [] }],
+    },
+    seed: 5,
+  });
+}
+const fresh = baseStats();
+const duo = quietFight([
+  { id: "a", name: "a", color: "#c4493a", stats: fresh, hp: fresh.maxHp },
+  { id: "b", name: "b", color: "#1f7a68", stats: fresh, hp: fresh.maxHp },
+]);
+const allyA = duo.state.players[0];
+const allyB = duo.state.players[1];
+duo.state.bullets.push({ x: allyB.x, y: allyB.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
+duo.tick(1 / 60);
+check("ally goes down", allyB.hp === 0 && !allyB.dead && allyB.down > 0 && allyB.downs === 1 && allyB.reviveNeed === reviveNeedFor(1));
+allyA.x = allyB.x;
+allyA.y = allyB.y;
+for (let i = 0; i < 90; i++) duo.tick(1 / 60);
+check("standing on an ally does not revive", allyB.hp === 0 && allyB.revive === 0 && !allyB.dead);
+allyA.x = 80;
+allyA.y = 0;
+allyB.x = 0;
+allyB.y = 0;
+duo.setInput("a", { mx: 0, my: 0, aim: Math.PI, fire: true });
+for (let i = 0; i < 180 && allyB.hp <= 0; i++) duo.tick(1 / 60);
+check("shots fill the revive gauge", allyB.hp > 0 && allyB.down === 0);
+allyB.hurt = 0;
+duo.state.bullets.push({ x: allyB.x, y: allyB.y, vx: 0, vy: 0, r: 30, dmg: 400, life: 1, debuff: null, power: 0 });
+duo.tick(1 / 60);
+check("later falls take a longer gauge", allyB.hp === 0 && allyB.downs === 2 && allyB.reviveNeed === reviveNeedFor(2) && reviveNeedFor(2) > reviveNeedFor(1));
+const solo = quietFight([{ id: "a", name: "a", color: "#c4493a", stats: fresh, hp: fresh.maxHp }]);
+const loner = solo.state.players[0];
+solo.state.bullets.push({ x: loner.x, y: loner.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
+solo.tick(1 / 60);
+check("solo knockout has no revive gauge", loner.dead && loner.hp === 0 && loner.down === 0);
 
 if (failed) {
   console.error(failed, "failed");
