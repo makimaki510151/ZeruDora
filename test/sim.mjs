@@ -356,17 +356,51 @@ function skillFight(skill, seconds, inputFor, enemies) {
 }
 
 const idle = skillFight("orbit", 4, () => ({ mx: 0, my: 0, aim: 0, fire: false }));
-const aimed = skillFight("orbit", 4, (state) => {
+const aimed = skillFight("orbit", 4, (state, p) => {
   const pos = enemyPos(state.enemies[0]);
-  return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true };
+  const aim = Math.atan2(pos.y - p.y, pos.x - p.x);
+  return { mx: Math.cos(aim), my: Math.sin(aim), aim, fire: false };
 });
-const away = skillFight("orbit", 4, (state) => {
+const away = skillFight("orbit", 4, (state, p) => {
   const pos = enemyPos(state.enemies[0]);
-  return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x) + Math.PI, fire: true };
+  const aim = Math.atan2(pos.y - p.y, pos.x - p.x) + Math.PI;
+  return { mx: Math.cos(aim), my: Math.sin(aim), aim, fire: false };
 });
-check("orbit idles", idle[0] < 1);
-check("orbit needs the aim", away[0] < 1);
-check("orbit cuts what you aim at", aimed[0] > 40);
+check("orbit misses from the middle", idle[0] < 1);
+check("orbit misses when aimed away", away[0] < 1);
+check("orbit cuts when you close in and aim", aimed[0] > 40);
+
+{
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, skill: "orbit" }, hp: 100 }],
+    spec: { name: "的", enemies: [{ name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 80, hitR: 10, guns: [] }] },
+    seed: 4,
+  });
+  const p = c.state.players[0];
+  p.x = 40;
+  p.y = -20;
+  c.setInput("p", { mx: 0, my: 0, aim: 0.4, fire: false });
+  c.tick(1 / 60);
+  check("blades leave the player toward the aim", c.state.blades.length === 3 && c.state.blades.every((b) => {
+    const dist = Math.hypot(b.x - p.x, b.y - p.y);
+    let diff = Math.atan2(b.y - p.y, b.x - p.x) - 0.4;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return Math.abs(dist - 96) < 2 && Math.abs(diff) < 0.5;
+  }));
+  const shotc = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, skill: "basic" }, hp: 100 }],
+    spec: { name: "的", enemies: [{ name: "的", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 80, hitR: 10, guns: [] }] },
+    seed: 4,
+  });
+  const shooter = shotc.state.players[0];
+  shooter.x = 120;
+  shooter.y = -30;
+  shotc.setInput("p", { mx: 0, my: 0, aim: Math.PI / 2, fire: false });
+  shotc.tick(1 / 60);
+  const shot = shotc.state.shots[0];
+  check("shots leave from the player along the aim", !!shot && Math.hypot(shot.x - shooter.x, shot.y - shooter.y) < 12 && shot.vy > 0 && Math.abs(shot.vx) < 20);
+}
 
 {
   const names = ["pair", "bounce", "return", "spiral", "wave", "split", "chain", "slow", "mine", "ward"];
@@ -590,10 +624,11 @@ const allyB = duo.state.players[1];
 duo.state.bullets.push({ x: allyB.x, y: allyB.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
 duo.tick(1 / 60);
 check("ally goes down", allyB.hp === 0 && !allyB.dead && allyB.down > 0 && allyB.downs === 1 && allyB.reviveNeed === reviveNeedFor(1));
-allyA.x = allyB.x;
+allyA.x = allyB.x + 48;
 allyA.y = allyB.y;
+duo.setInput("a", { mx: 0, my: 0, aim: 0, fire: false });
 for (let i = 0; i < 90; i++) duo.tick(1 / 60);
-check("standing on an ally does not revive", allyB.hp === 0 && allyB.revive === 0 && !allyB.dead);
+check("standing near an ally does not revive", allyB.hp === 0 && allyB.revive === 0 && !allyB.dead);
 allyA.x = 80;
 allyA.y = 0;
 allyB.x = 0;

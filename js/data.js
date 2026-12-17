@@ -169,19 +169,18 @@ export const SKILLS = {
   ring: {
     id: "ring",
     name: "波紋",
-    blurb: "周囲へ輪を放ち、全方位の敵を削る。",
+    blurb: "自分から、見ているほうへ広い波を放つ。",
     cd: 1.02,
     speed: 250,
     dmg: 0.66,
     pellets: 16,
-    spread: Math.PI * 2,
-    ring: true,
+    spread: 1.9,
     size: 4.2,
   },
   orbit: {
     id: "orbit",
     name: "環刃",
-    blurb: "撃っているあいだ、照準のそばを通る刃だけが敵を切る。切れ味は控えめ。",
+    blurb: "自分のまわりで、見ているほうを刃が往復する。近づいて向けると切れる。",
     type: "orbit",
     dmg: 1.05,
   },
@@ -721,6 +720,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-17-aim",
+    date: "2026.12.17",
+    title: "照準と環刃",
+    items: [
+      "環刃は自分について回り、見ているほうを往復する。離れた場所では届かない。",
+      "攻撃はクリックしなくても、自分の位置から照準のほうへ出続ける。",
+    ],
+  },
   {
     id: "2026-12-17-stash-lines",
     date: "2026.12.17",
