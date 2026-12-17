@@ -196,7 +196,16 @@ input {
   vertical-align: middle;
 }
 .gear-list button, .stash-list button { flex: none; }
-.stash-list > li { flex-wrap: nowrap; }
+.stash-list > li {
+  flex-wrap: wrap;
+  align-items: stretch;
+  row-gap: 8px;
+}
+.stash-list > li > div:first-child { flex: 1 0 100%; min-width: max-content; }
+.stash-list .gear-name { flex-wrap: nowrap; }
+.stash-list .gear-name b,
+.stash-list .gear-fx li,
+.stash-list .fine { white-space: nowrap; }
 .stash-actions { display: flex; gap: 8px; flex: none; align-items: flex-start; }
 .stash-actions button.danger { width: 5.4em; text-align: center; box-sizing: border-box; }
 .stats, .resists, .item ul { list-style: none; padding: 0; margin: 0; }
@@ -227,16 +236,6 @@ input {
   gap: 10px;
 }
 .loot-stats, .loot-gear, .loot-stash { min-height: 0; min-width: 0; }
-.loot-stash .stash-list > li {
-  flex-wrap: wrap;
-  align-items: stretch;
-  row-gap: 8px;
-}
-.loot-stash .stash-list > li > div:first-child { flex: 1 0 100%; }
-.loot-stash .gear-name { flex-wrap: nowrap; }
-.loot-stash .gear-name b,
-.loot-stash .gear-fx li,
-.loot-stash .fine { white-space: nowrap; }
 .loot-gear { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
 .loot-gear .item { margin: 0; }
 .loot-stats .statboard-head, .loot-stats .statrow {
