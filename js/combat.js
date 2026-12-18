@@ -1016,6 +1016,38 @@ function patternUndertow(state, enemy, step) {
   tideSpiral(state, enemy, step, { shot: 0.7, speed: 84, turn: 0.55, n: 4 });
 }
 
+function spawnShade3Adds(state, enemy) {
+  const placed = state.enemies.filter((e) => e.minion).length;
+  const n = Math.min(2, 5 - placed);
+  for (let i = 0; i < n; i++) {
+    const hp = 150;
+    const ang = enemy.ang + Math.PI + (placed + i) * 2.513;
+    state.enemies.push({
+      id: state.enemies.length,
+      name: "潮沫",
+      shape: "needle",
+      color: "#e7b2aa",
+      hp,
+      maxHp: hp,
+      orbit: i % 2 === 0 ? 0.42 : -0.36,
+      gap: 54,
+      hitR: 16,
+      ang,
+      phases: null,
+      phase: 0,
+      script: null,
+      minion: true,
+      dmgScale: 1,
+      clock: 0,
+      slot: -1,
+      guns: copyGuns([{ every: 1.45, kind: "aimed", speed: 148, dmg: 6, r: 5, life: 4.2 }], state.rng),
+      warmup: 0.55,
+      deadAt: 0,
+      bladeStamp: {},
+    });
+  }
+}
+
 function patternDive(state, enemy, step) {
   if (!enemy.inside) {
     const pos = { x: Math.cos(enemy.ang) * (ARENA.r + enemy.gap), y: Math.sin(enemy.ang) * (ARENA.r + enemy.gap) };
@@ -1070,6 +1102,7 @@ function patternDive(state, enemy, step) {
           });
         }
       }
+      spawnShade3Adds(state, enemy);
     }
   } else {
     enemy.swim += step;
@@ -1712,6 +1745,9 @@ export function packSnap(view) {
     })),
     enemies: view.enemies.map((e) => ({
       id: e.id,
+      name: e.name,
+      shape: e.shape,
+      color: e.color,
       x: round(e.x),
       y: round(e.y),
       hp: Math.ceil(e.hp),
@@ -1786,9 +1822,9 @@ export function unpackSnap(snap, meta, roster) {
       const info = enemiesMeta[e.id] || {};
       return {
         id: e.id,
-        name: info.name || "敵",
-        shape: info.shape || "core",
-        color: info.color || "#ccc",
+        name: e.name || info.name || "敵",
+        shape: e.shape || info.shape || "core",
+        color: e.color || info.color || "#ccc",
         x: e.x,
         y: e.y,
         hp: e.hp,

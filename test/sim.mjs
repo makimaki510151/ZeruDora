@@ -296,6 +296,23 @@ for (const boss of BOSSES) {
   check("shade3 sweeps in the last phase", c.state.hazards.some((h) => h.kind === "sector"));
   check("shade3 whirl pulls toward the middle", (c.state.drift?.pull || 0) > 20);
 }
+{
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 1, maxHp: 8000, spd: 0, skill: "basic", res: {} }, hp: 8000 }],
+    spec: realizeFight(BOSSES[2], 1, 1, 1),
+    seed: 1,
+  });
+  c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.5;
+  for (let i = 0; i < 360; i++) c.tick(1 / 60);
+  const firstAdds = c.state.enemies.filter((e) => e.minion);
+  check(
+    "shade3 sends two adds outside with the strike",
+    firstAdds.length === 2 && firstAdds.every((e) => !e.inside && Math.hypot(enemyPos(e).x, enemyPos(e).y) > ARENA.r),
+  );
+  for (let i = 0; i < 1200; i++) c.tick(1 / 60);
+  const spawned = c.state.enemies.filter((e) => e.minion);
+  check("shade3 stops after five adds", spawned.length === 5 && spawned.filter((e) => e.hp > 0).length <= 5);
+}
 
 const geared = {
   atk: 36,

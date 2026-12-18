@@ -762,6 +762,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 
 export const PATCHES = [
   {
+    id: "2026-12-18-shade3-adds",
+    date: "2026.12.18",
+    title: "影・参の外側",
+    items: [
+      "深層の影・参が内側へ入って撃つとき、外側に小さな敵が2体ずつ、合わせて5体まで出る。",
+    ],
+  },
+  {
     id: "2026-12-18-shade2-pad",
     date: "2026.12.18",
     title: "影・弐と選択",
