@@ -221,23 +221,20 @@ function watchBoss(boss, seconds) {
 }
 
 for (const boss of BOSSES) {
-  const seen = watchBoss(boss, 2.1);
-  check(`${boss.id} tells before it hurts`, seen.first?.some((h) => h.dmg > 0 && h.warn >= 0.7));
-  check(`${boss.id} still standing`, seen.hp === 100);
+  const seen = watchBoss(boss, 3.2);
+  check(`${boss.id} tells before it hurts`, seen.first?.some((h) => h.warn >= 0.7 && (h.dmg > 0 || h.kind === "gaze")));
+  check(`${boss.id} telegraph holds`, seen.first?.some((h) => h.warn >= 0.7));
 }
 {
-  const ring = watchBoss(BOSSES[0], 2.1);
-  const seals = watchBoss(BOSSES[1], 2.1);
-  const tide = watchBoss(BOSSES[2], 2.1);
-  check("shade1 uses floor bands", ring.first.some((h) => h.kind === "band" && h.r0 >= 120));
-  check("shade2 uses floor seals", seals.first.some((h) => h.kind === "disk"));
+  const echo = watchBoss(BOSSES[0], 2.4);
+  const gaze = watchBoss(BOSSES[1], 1.6);
+  const tide = watchBoss(BOSSES[2], 2.2);
+  check("shade1 burns the ground just left behind", echo.hazards.some((h) => h.kind === "disk") || echo.first?.some((h) => h.kind === "disk"));
+  check("shade2 marks the line you are looking along", gaze.hazards.some((h) => h.kind === "gaze") || gaze.first?.some((h) => h.kind === "gaze"));
   check("shade3 tide opens on the rim", tide.first.some((h) => h.kind === "band" && h.r0 >= 120 && h.r1 > 200));
   const later = watchBoss(BOSSES[2], 3.4);
-  const mist = later.bullets.filter((b) => b.dmg === 0 && b.debuff === "blind");
-  check("shade3 curtain is thick and harmless", mist.length >= 8);
-  const aimed = watchBoss(BOSSES[0], 2.7);
-  const veil = aimed.bullets.filter((b) => b.dmg === 0 && b.debuff === "blind");
-  check("shade1 curtain has no damage", veil.length >= 12 && aimed.bullets.every((b) => b.dmg === 0));
+  const tideShots = later.bullets.filter((b) => b.debuff === "pressure" && b.dmg > 0);
+  check("shade3 spiral stays visible", tideShots.length >= 3);
   const fan = watchBoss(BOSSES[1], 2.4);
   const curses = fan.bullets.filter((b) => b.dmg === 0 && b.debuff === "confuse");
   check("shade2 curtain is a harmless confuse fan", curses.length >= 9);
@@ -250,17 +247,48 @@ for (const boss of BOSSES) {
   check("floor enemy hp is quadrupled", floor.enemies[0].hp === base * 4);
 }
 {
+  const crowned = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 8, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 }],
+    spec: realizeFight(BOSSES[0], 1, 1, 1),
+    seed: 2,
+  });
+  crowned.state.enemies[0].hp = crowned.state.enemies[0].maxHp * 0.5;
+  for (let i = 0; i < 160; i++) crowned.tick(1 / 60);
+  check("shade1 claims the middle", crowned.state.hazards.some((h) => h.kind === "throne"));
+  check("shade1 shots leave the middle", crowned.state.bullets.some((b) => Math.hypot(b.x, b.y) < 80 && b.dmg > 0));
+  crowned.state.enemies[0].hp = crowned.state.enemies[0].maxHp * 0.2;
+  for (let i = 0; i < 160; i++) crowned.tick(1 / 60);
+  check("shade1 crowns the floor with turning arms", crowned.state.hazards.filter((h) => h.kind === "spoke").length === 3);
+}
+{
+  const mirrored = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 8, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 }],
+    spec: realizeFight(BOSSES[1], 1, 1, 1),
+    seed: 3,
+  });
+  mirrored.state.enemies[0].hp = mirrored.state.enemies[0].maxHp * 0.5;
+  for (let i = 0; i < 160; i++) mirrored.tick(1 / 60);
+  check("shade2 wells pull before they burst", mirrored.state.hazards.some((h) => h.kind === "disk" && h.pull > 40));
+  mirrored.state.enemies[0].hp = mirrored.state.enemies[0].maxHp * 0.2;
+  for (let i = 0; i < 160; i++) mirrored.tick(1 / 60);
+  check("shade2 stands in two places", mirrored.state.hazards.some((h) => h.kind === "twin"));
+}
+{
   const c = createCombat({
     players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 8, maxHp: 100, spd: 0, skill: "basic", res: {} }, hp: 100 }],
     spec: realizeFight(BOSSES[2], 1, 1, 1),
     seed: 1,
   });
+  for (let i = 0; i < 90; i++) c.tick(1 / 60);
+  check("shade3 current pulls toward the rim", Math.hypot(c.state.drift?.x || 0, c.state.drift?.y || 0) > 40);
   c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.5;
-  c.tick(1 / 60);
-  check("shade3 reverses when wounded", c.state.enemies[0].orbit < 0);
+  for (let i = 0; i < 160; i++) c.tick(1 / 60);
+  const under = enemyPos(c.state.enemies[0]);
+  check("shade3 dives under the floor", c.state.enemies[0].inside && Math.hypot(under.x, under.y) < ARENA.r - 8);
   c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.2;
-  for (let i = 0; i < 80; i++) c.tick(1 / 60);
+  for (let i = 0; i < 160; i++) c.tick(1 / 60);
   check("shade3 sweeps in the last phase", c.state.hazards.some((h) => h.kind === "sector"));
+  check("shade3 whirl pulls toward the middle", (c.state.drift?.pull || 0) > 20);
 }
 
 const geared = {
@@ -514,13 +542,25 @@ function hazardEscape(h, p) {
     const inward = dist - h.r0 < h.r1 - dist;
     return inward ? { mx: -ux, my: -uy } : { mx: ux, my: uy };
   }
-  if (h.kind === "disk") {
+  if (h.kind === "disk" || h.kind === "throne") {
     const dx = p.x - h.x;
     const dy = p.y - h.y;
     const dist = Math.hypot(dx, dy);
-    if (dist >= h.r + rad) return null;
+    const reach = h.kind === "disk" && h.pull && h.warn > 0 ? h.pull : h.r + rad;
+    if (dist >= reach) return null;
     if (dist < 1) return { mx: 1, my: 0 };
     return { mx: dx / dist, my: dy / dist };
+  }
+  if (h.kind === "spoke") {
+    const dist = Math.hypot(p.x, p.y);
+    if (dist < 22) return null;
+    let a = Math.atan2(p.y, p.x) - h.ang;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    if (Math.abs(a) > h.half + 0.2) return null;
+    const s = a >= 0 ? 1 : -1;
+    const ang = Math.atan2(p.y, p.x);
+    return { mx: -Math.sin(ang) * s, my: Math.cos(ang) * s };
   }
   if (h.kind === "wave") {
     const dist = Math.hypot(p.x, p.y);
@@ -581,6 +621,7 @@ function bot(fightSpec, playerStats, seconds, party = 1) {
         nearest = b;
       }
     }
+    const drift = c.state.drift || {};
     if (flee) {
       mx = flee.mx;
       my = flee.my;
@@ -598,6 +639,14 @@ function bot(fightSpec, playerStats, seconds, party = 1) {
       }
       mx = px;
       my = py;
+    } else if (drift.pull) {
+      const dist = Math.hypot(p.x, p.y) || 1;
+      const out = drift.pull > 0 ? 1 : -1;
+      mx = (p.x / dist) * out;
+      my = (p.y / dist) * out;
+    } else if (drift.x || drift.y) {
+      mx = -drift.x;
+      my = -drift.y;
     }
     let aim = 0;
     let best = 1e9;
