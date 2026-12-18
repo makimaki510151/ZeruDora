@@ -1,4 +1,4 @@
-import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, realizeFight, rollFight } from "../js/data.js";
+import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, debuffMark, realizeFight, rollFight } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon, hoardChests } from "../js/dungeon.js";
 import { SLOTS, baseStats, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, reviveNeedFor, speedOf, stepBody } from "../js/combat.js";
@@ -32,7 +32,10 @@ const slots = new Set(SLOTS);
 for (const d of DEBUFFS) {
   check(`${d.id} has 3 slots`, d.slots.length === 3 && new Set(d.slots).size === 3);
   check(`${d.id} slots exist`, d.slots.every((s) => slots.has(s)));
+  const mark = debuffMark(d.id);
+  check(`${d.id} has a mark`, mark.includes("<svg") && mark.includes(d.color) && mark.includes("currentColor"));
 }
+check("resistance marks differ", new Set(DEBUFFS.map((d) => debuffMark(d.id))).size === DEBUFFS.length);
 
 const rng = mulberry32(7);
 for (let i = 0; i < 240; i++) {

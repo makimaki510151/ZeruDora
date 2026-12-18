@@ -195,6 +195,28 @@ input {
   opacity: 0.55;
   vertical-align: middle;
 }
+.gear-fx li:has(.mark) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gear-fx li:has(.mark)::before { content: none; }
+.mark {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.16em;
+  filter: drop-shadow(0 0 0.55px #1c1610);
+}
+.mark-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  white-space: nowrap;
+}
+.codex h3, .debuff { display: flex; align-items: center; gap: 6px; }
+.debuff { display: inline-flex; }
 .gear-list button, .stash-list button { flex: none; }
 .stash-list > li {
   flex-wrap: wrap;
@@ -210,6 +232,7 @@ input {
 .stash-actions button.danger { width: 5.4em; text-align: center; box-sizing: border-box; }
 .stats, .resists, .item ul { list-style: none; padding: 0; margin: 0; }
 .stats li, .resists li { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: center; margin: 4px 0; }
+.resists li { grid-template-columns: max-content minmax(0, 1fr) auto; }
 .stats small { grid-column: 1 / -1; color: #b7aa96; }
 .track { height: 7px; background: rgba(243, 234, 215, 0.12); border-radius: 99px; overflow: hidden; }
 .track > div { height: 100%; background: var(--brass-2); }
