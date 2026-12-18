@@ -133,13 +133,13 @@ export const SKILLS = {
   pierce: {
     id: "pierce",
     name: "貫通矢",
-    blurb: "並んだ敵を貫く。",
-    cd: 0.46,
-    speed: 580,
-    dmg: 0.88,
+    blurb: "直球より重い一本。当たっても止まらず、後ろの敵も貫く。",
+    cd: 0.4,
+    speed: 640,
+    dmg: 1.65,
     pellets: 1,
     spread: 0,
-    size: 4.2,
+    size: 8,
     pierce: true,
   },
   homing: {
@@ -720,6 +720,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-17-pierce",
+    date: "2026.12.17",
+    title: "貫通矢",
+    items: [
+      "貫通矢は一本が重くなり、弾も大きくなった。敵が重ならなくても直球より強く、並んだ敵はそのまま貫く。",
+    ],
+  },
   {
     id: "2026-12-17-hub-stash",
     date: "2026.12.17",
