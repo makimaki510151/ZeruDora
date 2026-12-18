@@ -519,16 +519,19 @@ const BOSS_MOVE = {
     { orbit: 0.2, gap: 76 },
     { orbit: 0, gap: 108 },
     { orbit: 0.11, gap: 92 },
+    { orbit: 0, gap: 40 },
   ],
   shade2: [
     { orbit: 0, gap: 78 },
     { orbit: 0, gap: 78 },
     { orbit: 0, gap: 78 },
+    { orbit: 0, gap: 70 },
   ],
   shade3: [
     { orbit: 0.38, gap: 70 },
     { orbit: 0, gap: 62 },
     { orbit: -0.34, gap: 84 },
+    { orbit: 0.8, gap: 58 },
   ],
 };
 
@@ -1143,6 +1146,64 @@ function patternWhirl(state, enemy, step) {
   });
 }
 
+function patternRuin(state, enemy, step) {
+  if (!enemy.inside) {
+    enemy.inside = true;
+    enemy.ix = 0;
+    enemy.iy = 0;
+    enemy.spin = enemy.ang || 0;
+  }
+  enemy.shotAcc = (enemy.shotAcc || 0) + step;
+  if (enemy.clock < 0.15 || enemy.shotAcc < 0.48) return;
+  enemy.shotAcc = 0;
+  enemy.spin += 0.62;
+  const n = 16;
+  const gap = 0.72;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + enemy.spin;
+    let d = a - enemy.spin;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) < gap / 2) continue;
+    shotFrom(state, 0, 0, a, {
+      speed: 128,
+      dmg: scaledDmg(enemy, 8),
+      r: 6,
+      debuff: "bleed",
+      power: 0.28,
+      life: 2.6,
+    });
+  }
+}
+
+function patternFrenzy(state, enemy, step) {
+  shade2Barrage(state, enemy, step, { every: 0.26, n: 4, spread: 0.16, speed: 184, dmg: 8, turn: 0.78, delay: 0.12, twin: true });
+}
+
+function patternThrash(state, enemy, step) {
+  enemy.inside = false;
+  state.drift = { pull: 58, cx: 0, cy: 0 };
+  let sector = state.hazards.find((h) => h.owner === enemy.id && h.kind === "sector");
+  if (!sector) {
+    addHazard(state, {
+      owner: enemy.id,
+      kind: "sector",
+      x: 0,
+      y: 0,
+      ang: enemy.ang || 0,
+      half: 0.55,
+      spin: 1.05,
+      warn: 0.55,
+      life: 90,
+      dmg: scaledDmg(enemy, 12),
+      color: enemy.color,
+    });
+    sector = state.hazards[state.hazards.length - 1];
+  }
+  if (sector.warn <= 0) sector.life = Math.max(sector.life, 2);
+  tideSpiral(state, enemy, step, { shot: 0.42, speed: 104, turn: 0.66, n: 5 });
+}
+
 const BOSS_PATTERNS = {
   echo: (state, enemy, step) => patternEcho(state, enemy, step),
   throne: (state, enemy, step) => patternThrone(state, enemy, step),
@@ -1153,6 +1214,9 @@ const BOSS_PATTERNS = {
   undertow: (state, enemy, step) => patternUndertow(state, enemy, step),
   dive: (state, enemy, step) => patternDive(state, enemy, step),
   whirl: (state, enemy, step) => patternWhirl(state, enemy, step),
+  ruin: (state, enemy, step) => patternRuin(state, enemy, step),
+  frenzy: (state, enemy, step) => patternFrenzy(state, enemy, step),
+  thrash: (state, enemy, step) => patternThrash(state, enemy, step),
 };
 
 function hazardHits(h, body) {
@@ -1242,7 +1306,7 @@ function stepBoss(state, enemy, step) {
     state.drift = { x: 0, y: 0, pull: 0, cx: 0, cy: 0 };
     if (changed) {
       enemy.clock = 0;
-      enemy.warmup = 1.15;
+      enemy.warmup = enemy.phases[idx].until < 0 ? 0.4 : 1.15;
       state.hazards = state.hazards.filter((h) => h.owner !== enemy.id);
     }
   }

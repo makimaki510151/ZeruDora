@@ -1,6 +1,6 @@
 import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, debuffMark, realizeFight, rollFight, statMark } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon, hoardChests } from "../js/dungeon.js";
-import { SLOTS, baseStats, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
+import { SLOTS, baseStats, chestItem, computeStats, emptyEquip, giftCandidates, raiseResistLine, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, reviveNeedFor, speedOf, stepBody } from "../js/combat.js";
 import { mulberry32 } from "../js/rng.js";
 
@@ -195,7 +195,7 @@ for (const boss of BOSSES) {
     bossPatterns.add(phase.pattern);
   }
 }
-check("boss patterns differ", bossPatterns.size === 9);
+check("boss patterns differ", bossPatterns.size === 12);
 
 function watchBoss(boss, seconds) {
   const stats = {
@@ -295,6 +295,38 @@ for (const boss of BOSSES) {
   for (let i = 0; i < 160; i++) c.tick(1 / 60);
   check("shade3 sweeps in the last phase", c.state.hazards.some((h) => h.kind === "sector"));
   check("shade3 whirl pulls toward the middle", (c.state.drift?.pull || 0) > 20);
+}
+function atFivePercent(boss) {
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#fff", stats: { atk: 8, maxHp: 5000, spd: 0, skill: "basic", res: {} }, hp: 5000 }],
+    spec: realizeFight(boss, 1, 1, 1),
+    seed: 6,
+  });
+  c.state.enemies[0].hp = c.state.enemies[0].maxHp * 0.04;
+  for (let i = 0; i < 120; i++) c.tick(1 / 60);
+  return c;
+}
+{
+  const last1 = atFivePercent(BOSSES[0]);
+  const pos = enemyPos(last1.state.enemies[0]);
+  check("shade1 breaks into the middle", last1.state.enemies[0].inside && Math.hypot(pos.x, pos.y) < 8);
+  check("shade1 last stand rings the middle", last1.state.bullets.filter((b) => b.dmg > 0).length >= 8);
+  const last2 = atFivePercent(BOSSES[1]);
+  check("shade2 last stand sprays damaging shots", last2.state.bullets.filter((b) => b.dmg > 0 && !b.debuff).length >= 8);
+  const last3 = atFivePercent(BOSSES[2]);
+  const sweep = last3.state.hazards.find((h) => h.kind === "sector");
+  check("shade3 last stand sweeps wider", !!sweep && sweep.half >= 0.5 && sweep.spin >= 1 && (last3.state.drift?.pull || 0) > 50);
+}
+{
+  const worn = { uid: "a", slot: "body", name: "胴", effects: [{ k: "hp", v: 20 }, { k: "res", id: "poison", v: 18 }] };
+  const kept = { uid: "b", slot: "head", name: "冠", effects: [{ k: "res", id: "blind", v: 40 }, { k: "res", id: "seal", v: 75 }] };
+  const bare = { uid: "c", slot: "arms", name: "手", effects: [{ k: "atk", v: 3 }] };
+  const pool = giftCandidates({ acc: null, head: null, body: worn, arms: bare, legs: null, waist: null }, [kept, bare]);
+  check("gift draws from worn gear and the stash", pool.length === 2 && pool.some((p) => p.where === "equip" && p.item.uid === "a") && pool.some((p) => p.where === "stash" && p.item.uid === "b"));
+  check("gift skips gear with no resist under 75", giftCandidates(emptyEquip(), [bare]).length === 0);
+  const raised = raiseResistLine(kept, 0);
+  check("chosen resist rises to 75", raised?.v === 75 && kept.effects[0].v === 75 && kept.effects[1].v === 75 && worn.effects[1].v === 18);
+  check("a resist already at 75 is left alone", raiseResistLine(kept, 1) == null);
 }
 
 const geared = {
