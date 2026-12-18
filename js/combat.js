@@ -245,7 +245,8 @@ function spawnShots(state, body, skill, aim) {
     if (pellets > 1) ang += (i - (pellets - 1) / 2) * ((skill.spread || 0) / Math.max(1, pellets - 1));
     angles.push(ang);
   }
-  if (skill.back) angles.push(aim + Math.PI);
+  if (skill.cross) angles.push(aim + Math.PI / 2, aim + Math.PI, aim + (Math.PI * 3) / 2);
+  else if (skill.back) angles.push(aim + Math.PI);
   for (const ang of angles) state.shots.push(makeShot(body, skill, ang, body.x, body.y, 1));
 }
 
