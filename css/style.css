@@ -232,6 +232,7 @@ input {
 .stash-actions button.danger { width: 5.4em; text-align: center; box-sizing: border-box; }
 .stats, .resists, .item ul { list-style: none; padding: 0; margin: 0; }
 .stats li, .resists li { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: center; margin: 4px 0; }
+.stats li { grid-template-columns: 7.4em 1fr auto; }
 .resists li { grid-template-columns: max-content minmax(0, 1fr) auto; }
 .stats small { grid-column: 1 / -1; color: #b7aa96; }
 .track { height: 7px; background: rgba(243, 234, 215, 0.12); border-radius: 99px; overflow: hidden; }
