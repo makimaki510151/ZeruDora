@@ -60,7 +60,7 @@ const S = {
   ctx: null,
   keys: new Set(),
   pointer: { down: false, aim: 0, mx: 0, my: 0, reach: 0, joy: false },
-  pad: { mx: 0, my: 0, aim: 0, reach: 0, aimOn: false, fire: false },
+  pad: { mx: 0, my: 0, aim: 0, reach: 0, aimOn: false, fire: false, seen: false, key: "" },
   joy: null,
   askRetreat: false,
   askAbort: false,
@@ -249,6 +249,7 @@ function paint() {
     if (el) el.scrollTop = top;
   }
   if (S.screen === "combat") mountCombat();
+  if (S.pad.seen && !(S.screen === "combat" && !S.paused)) restorePadFocus();
 }
 
 function stopLoop() {
@@ -380,11 +381,23 @@ function focusables() {
   });
 }
 
+function padToken(el) {
+  return [el.dataset.act || "", el.dataset.id || "", el.dataset.i || "", el.dataset.slot || ""].join("|");
+}
+
 function markFocus(el) {
   for (const node of app.querySelectorAll(".pad-focus")) node.classList.remove("pad-focus");
   if (!el) return;
   el.classList.add("pad-focus");
+  S.pad.key = padToken(el);
   el.focus({ preventScroll: true });
+}
+
+function restorePadFocus() {
+  const nodes = focusables();
+  if (!nodes.length) return;
+  const kept = nodes.find((n) => padToken(n) === S.pad.key);
+  markFocus(kept || nodes.find((n) => n.classList.contains("primary")) || nodes[0]);
 }
 
 function moveFocus(dx, dy) {
@@ -476,6 +489,10 @@ function pollGamepad(now) {
   S.padPrev = [...(gp.buttons || [])].map((_, i) => buttonOn(gp, i));
   if (edges.includes(9) && S.screen === "combat" && !S.net) S.paused = !S.paused;
   if (play) return;
+  if (!S.pad.seen) {
+    S.pad.seen = true;
+    restorePadFocus();
+  }
   if (edges.includes(0)) confirmFocus();
   if (edges.includes(1)) {
     const back = app.querySelector("[data-act='back-title'], [data-act='to-hub'], [data-act='unpause']");
@@ -1277,7 +1294,7 @@ const VIEWS = {
         <li>体力は、姿を見れば分かる。自分も仲間も、体の満ち方と周りの環が残り。立っている人がいなくなると、その場で敗北になる。</li>
         <li>攻撃の型はアクセに一つ。連射や光槍や榴弾は抑えめで、跳ねる・戻る・渦を巻く・盾になる、といった変わり種もある。</li>
         <li>戦闘は円の中。自分は円の内側を自由に動き、敵は外側を回って弾を撃つ。照準のほうへ撃って倒す。</li>
-        <li>操作は WASD か矢印、または左スティックで移動。照準はマウス、右スティック、Q と E。攻撃は向いているあいだ、自分の位置から出続ける。環刃は、マウスで指した場所を中心に三つの玉が回る。距離は指した場所に合わせ、ステージの半分まで。右スティックは倒すほど遠くなる。メニューは十字か左スティックで動き、A で決める。触れる画面は左で移動、右で照準。</li>
+        <li>操作は WASD か矢印、または左スティックで移動。照準はマウス、右スティック、Q と E。攻撃は向いているあいだ、自分の位置から出続ける。環刃は、マウスで指した場所を中心に三つの玉が回る。距離は指した場所に合わせ、ステージの半分まで。右スティックは倒すほど遠くなる。メニューは十字か左スティックで動き、A で決める。選んでいるボタンは色が反転する。触れる画面は左で移動、右で照準。</li>
         <li>通常戦闘の宝箱は1〜2個、強敵は2〜4個。中身はアクセ、頭、体、腕、足、腰。</li>
         <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。同じ効果は一つの装備に2つ、または3つ重なることがある。攻撃の変化はアクセに一つだけ付く。</li>
         <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>

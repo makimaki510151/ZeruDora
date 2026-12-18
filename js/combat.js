@@ -640,6 +640,38 @@ const SHADE2_CURTAIN = {
   life: 5.4,
 };
 
+function shade2Barrage(state, enemy, step, spec) {
+  enemy.barrageAcc = (enemy.barrageAcc || 0) + step;
+  if (enemy.clock < (spec.delay || 0)) return;
+  if (enemy.barrageAcc < spec.every) return;
+  enemy.barrageAcc -= spec.every;
+  enemy.barrageSpin = (enemy.barrageSpin || 0) + spec.turn;
+  const pos = enemyPos(enemy);
+  const n = spec.n;
+  const spread = spec.spread;
+  for (let i = 0; i < n; i++) {
+    const ang = enemy.barrageSpin + (i - (n - 1) / 2) * spread;
+    shotFrom(state, pos.x, pos.y, ang, {
+      speed: spec.speed,
+      dmg: scaledDmg(enemy, spec.dmg),
+      r: spec.r || 6.5,
+      life: spec.life || 4.4,
+    });
+  }
+  if (!spec.twin) return;
+  const rad = ARENA.r + enemy.gap;
+  const twin = { x: Math.cos(enemy.ang + Math.PI) * rad, y: Math.sin(enemy.ang + Math.PI) * rad };
+  for (let i = 0; i < n; i++) {
+    const ang = enemy.barrageSpin + Math.PI + (i - (n - 1) / 2) * spread;
+    shotFrom(state, twin.x, twin.y, ang, {
+      speed: spec.speed * 0.92,
+      dmg: scaledDmg(enemy, spec.dmg),
+      r: spec.r || 6.5,
+      life: spec.life || 4.4,
+    });
+  }
+}
+
 function keepInArena(enemy, pad) {
   const max = ARENA.r - pad;
   const dist = Math.hypot(enemy.ix || 0, enemy.iy || 0);
@@ -821,17 +853,18 @@ function patternGaze(state, enemy, step) {
     for (const p of livingPlayers(state)) {
       const ang = p.input.aim || 0;
       const rad = ARENA.r - 8;
-      shotFrom(state, Math.cos(ang) * rad, Math.sin(ang) * rad, ang + Math.PI, {
-        speed: 124,
-        dmg: scaledDmg(enemy, 11),
-        r: 7,
-        debuff: "seal",
-        power: 0.3,
-        life: 4.4,
-      });
+      for (let i = -3; i <= 3; i++) {
+        shotFrom(state, Math.cos(ang) * rad, Math.sin(ang) * rad, ang + Math.PI + i * 0.1, {
+          speed: 176,
+          dmg: scaledDmg(enemy, 11),
+          r: 6.5,
+          life: 4.2,
+        });
+      }
     }
   }
   debuffCurtain(state, enemy, step, SHADE2_CURTAIN);
+  shade2Barrage(state, enemy, step, { every: 0.3, n: 5, spread: 0.16, speed: 168, dmg: 9, turn: 0.58, delay: 0.4 });
 }
 
 function patternWell(state, enemy, step) {
@@ -860,7 +893,20 @@ function patternWell(state, enemy, step) {
       });
     }
   }
+  for (const well of state.hazards) {
+    if (well.owner !== enemy.id || well.kind !== "disk" || well.opened || well.warn > 0) continue;
+    well.opened = true;
+    for (let i = 0; i < 14; i++) {
+      shotFrom(state, well.x, well.y, (i / 14) * Math.PI * 2, {
+        speed: 148,
+        dmg: scaledDmg(enemy, 11),
+        r: 6.5,
+        life: 2.6,
+      });
+    }
+  }
   debuffCurtain(state, enemy, step, SHADE2_CURTAIN);
+  shade2Barrage(state, enemy, step, { every: 0.24, n: 6, spread: 0.14, speed: 176, dmg: 10, turn: 0.5, delay: 0.25 });
 }
 
 function patternTwin(state, enemy, step) {
@@ -910,27 +956,24 @@ function patternTwin(state, enemy, step) {
     if (target) {
       const aim = Math.atan2(target.y - pos.y, target.x - pos.x);
       const aim2 = Math.atan2(target.y - twinPos.y, target.x - twinPos.x);
-      for (let i = -1; i <= 1; i++) {
-        shotFrom(state, pos.x, pos.y, aim + i * 0.18, {
-          speed: 142,
-          dmg: scaledDmg(enemy, 10),
-          r: 6,
-          debuff: "seal",
-          power: 0.32,
+      for (let i = -3; i <= 3; i++) {
+        shotFrom(state, pos.x, pos.y, aim + i * 0.14, {
+          speed: 168,
+          dmg: scaledDmg(enemy, 11),
+          r: 6.5,
           life: 4.2,
         });
-        shotFrom(state, twinPos.x, twinPos.y, aim2 + i * 0.18, {
-          speed: 128,
-          dmg: 0,
-          r: 6,
-          debuff: "seal",
-          power: 0.28,
+        shotFrom(state, twinPos.x, twinPos.y, aim2 + i * 0.14, {
+          speed: 154,
+          dmg: scaledDmg(enemy, 11),
+          r: 6.5,
           life: 4.2,
         });
       }
     }
   }
   debuffCurtain(state, enemy, step, { ...SHADE2_CURTAIN, every: 0.58 });
+  shade2Barrage(state, enemy, step, { every: 0.34, n: 4, spread: 0.18, speed: 160, dmg: 10, turn: 0.46, delay: 0.3, twin: true });
 }
 
 function tideSpiral(state, enemy, step, opts) {
@@ -1191,6 +1234,8 @@ function stepBoss(state, enemy, step) {
     enemy.echoAcc = 0;
     enemy.trail = [];
     enemy.trailAcc = 0;
+    enemy.barrageAcc = 0;
+    enemy.barrageSpin = 0;
     enemy.inside = false;
     enemy.diveMode = null;
     enemy.swim = 0;
