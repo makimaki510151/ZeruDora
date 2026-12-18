@@ -1,4 +1,4 @@
-import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, debuffMark, realizeFight, rollFight } from "../js/data.js";
+import { DEBUFFS, ENEMIES, BOSSES, PATCHES, SKILLS, debuffMark, realizeFight, rollFight, statMark } from "../js/data.js";
 import { FLOOR_STEPS, generateDungeon, hoardChests } from "../js/dungeon.js";
 import { SLOTS, baseStats, chestItem, computeStats, emptyEquip, rollItem } from "../js/items.js";
 import { ARENA, createCombat, enemyPos, resistFactor, reviveNeedFor, speedOf, stepBody } from "../js/combat.js";
@@ -36,6 +36,12 @@ for (const d of DEBUFFS) {
   check(`${d.id} has a mark`, mark.includes("<svg") && mark.includes(d.color) && mark.includes("currentColor"));
 }
 check("resistance marks differ", new Set(DEBUFFS.map((d) => debuffMark(d.id))).size === DEBUFFS.length);
+for (const id of ["atk", "hp", "spd"]) {
+  const mark = statMark(id);
+  check(`${id} has a mark`, mark.includes("<svg") && mark.includes("currentColor") && mark.includes("color:"));
+}
+check("stat marks differ", new Set(["atk", "hp", "spd"].map((id) => statMark(id))).size === 3);
+check("stat marks differ from resistances", ["atk", "hp", "spd"].every((id) => !DEBUFFS.some((d) => debuffMark(d.id) === statMark(id))));
 
 const rng = mulberry32(7);
 for (let i = 0; i < 240; i++) {

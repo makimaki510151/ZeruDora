@@ -1,4 +1,4 @@
-import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, debuffMark, getBoss, realizeFight } from "./data.js";
+import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, debuffMark, getBoss, realizeFight, statMark } from "./data.js";
 import { FLOOR_NAME, FLOOR_STEPS, EVENT_COPY, choiceAt, generateDungeon, hoardChests } from "./dungeon.js";
 import {
   ARENA,
@@ -1344,9 +1344,9 @@ const VIEWS = {
           <h3>ステータス</h3>
           <div class="panel-scroll" data-scroll="stats">
             <ul class="stats">
-              <li>攻撃力 <b>${stats.atk}</b><small>基礎8 / 腕の上昇×4</small></li>
-              <li>体力 <b>${stats.maxHp}</b><small>基礎100 + 体</small></li>
-              <li>移動速度 <b>${movePercent(stats.spd)}%</b><small>足の上昇×12%</small></li>
+              <li><span class="mark-label">${statMark("atk")}<span>攻撃力</span></span><b>${stats.atk}</b><small>基礎8 / 腕の上昇×4</small></li>
+              <li><span class="mark-label">${statMark("hp")}<span>体力</span></span><b>${stats.maxHp}</b><small>基礎100 + 体</small></li>
+              <li><span class="mark-label">${statMark("spd")}<span>移動速度</span></span><b>${movePercent(stats.spd)}%</b><small>足の上昇×12%</small></li>
               <li>攻撃 <b>${esc(skillInfo(stats.skill).name)}</b><small>${esc(skillInfo(stats.skill).blurb)}</small></li>
             </ul>
             <ul class="resists">
@@ -1552,6 +1552,12 @@ function resistLabel(debuff, tail = "") {
   return `<span class="mark-label">${debuffMark(debuff.id)}<span>${esc(debuff.name)}${tail}</span></span>`;
 }
 
+const STAT_EFFECT = {
+  atk: ["atk", "攻撃力上昇"],
+  hp: ["hp", "体力上昇"],
+  spd: ["spd", "移動速度上昇"],
+};
+
 function effectItems(item) {
   return item.effects
     .map((ef) => {
@@ -1560,6 +1566,8 @@ function effectItems(item) {
         const name = debuff?.name || ef.id;
         return `<li>${debuff ? debuffMark(debuff.id) : ""}<span>${esc(name)}耐性 +${ef.v}%</span></li>`;
       }
+      const stat = STAT_EFFECT[ef.k];
+      if (stat) return `<li>${statMark(stat[0])}<span>${esc(stat[1])} +${ef.v}</span></li>`;
       return `<li>${esc(effectText(ef))}</li>`;
     })
     .join("");
@@ -1628,9 +1636,9 @@ function offerHtml(item) {
   const before = computeStats(S.profile.equip);
   const after = computeStats({ ...S.profile.equip, [item.slot]: item });
   const rows = [
-    ["攻撃力", String(before.atk), String(after.atk)],
-    ["体力", String(before.maxHp), String(after.maxHp)],
-    ["移動速度", `${movePercent(before.spd)}%`, `${movePercent(after.spd)}%`],
+    [`<span class="mark-label">${statMark("atk")}<span>攻撃力</span></span>`, String(before.atk), String(after.atk), true],
+    [`<span class="mark-label">${statMark("hp")}<span>体力</span></span>`, String(before.maxHp), String(after.maxHp), true],
+    [`<span class="mark-label">${statMark("spd")}<span>移動速度</span></span>`, `${movePercent(before.spd)}%`, `${movePercent(after.spd)}%`, true],
     ["攻撃", skillInfo(before.skill).name, skillInfo(after.skill).name],
     ...DEBUFFS.map((d) => [resistLabel(d, "耐性"), `${before.res[d.id]}%`, `${after.res[d.id]}%`, true]),
   ];

@@ -105,6 +105,27 @@ export function debuffMark(id) {
   return `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true" style="color:${color}">${body}</svg>`;
 }
 
+const STAT_MARK = {
+  atk: {
+    color: "#e07a4a",
+    body: `<path fill="currentColor" d="M8 .8 10.2 7.2H12.4V9H9.3v5.8H6.7V9H3.6V7.2h2.2Z"/>`,
+  },
+  hp: {
+    color: "#3ecfb4",
+    body: `<path fill="currentColor" d="M8 13.9C5.2 11.7 1.8 9.4 1.8 6.3 1.8 4.1 3.5 2.6 5.4 2.6c1.2 0 2.1.7 2.6 1.8.5-1.1 1.4-1.8 2.6-1.8 1.9 0 3.6 1.5 3.6 3.7 0 3.1-3.4 5.4-6.2 7.6Z"/>`,
+  },
+  spd: {
+    color: "#6aa2ff",
+    body: `<polygon fill="currentColor" points="1.2,3.2 6.8,8 1.2,12.8 2.9,14.2 9.8,8 2.9,1.8"/><polygon fill="currentColor" points="6.2,3.2 11.8,8 6.2,12.8 7.9,14.2 14.8,8 7.9,1.8"/>`,
+  },
+};
+
+export function statMark(id) {
+  const mark = STAT_MARK[id];
+  if (!mark) return "";
+  return `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true" style="color:${mark.color}">${mark.body}</svg>`;
+}
+
 export const SKILLS = {
   basic: {
     id: "basic",
@@ -740,6 +761,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-18-stat-marks",
+    date: "2026.12.18",
+    title: "基礎能力の印",
+    items: [
+      "攻撃力、体力、移動速度にも色のついた印を付けた。ステータス、装備、持ち物、比較の行に、名前と並ぶ。",
+    ],
+  },
   {
     id: "2026-12-18-marks",
     date: "2026.12.18",
