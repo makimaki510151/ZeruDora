@@ -237,7 +237,11 @@ for (const boss of BOSSES) {
   check("shade3 spiral stays visible", tideShots.length >= 3);
   const fan = watchBoss(BOSSES[1], 2.4);
   const curses = fan.bullets.filter((b) => b.dmg === 0 && b.debuff === "confuse");
+  const hurting = fan.bullets.filter((b) => b.dmg > 0 && !b.debuff);
   check("shade2 curtain is a harmless confuse fan", curses.length >= 9);
+  check("shade2 damage barrage is separate from the curtain", hurting.length >= 8);
+  const still = watchBoss(BOSSES[1], 8);
+  check("shade2 damage barrage punishes standing still", still.hp < 70);
 }
 {
   const fight = realizeFight(BOSSES[0], 1, 1, 1);
@@ -269,9 +273,11 @@ for (const boss of BOSSES) {
   mirrored.state.enemies[0].hp = mirrored.state.enemies[0].maxHp * 0.5;
   for (let i = 0; i < 160; i++) mirrored.tick(1 / 60);
   check("shade2 wells pull before they burst", mirrored.state.hazards.some((h) => h.kind === "disk" && h.pull > 40));
+  check("shade2 wells burst into damaging shots", mirrored.state.bullets.filter((b) => b.dmg > 0 && !b.debuff).length >= 10);
   mirrored.state.enemies[0].hp = mirrored.state.enemies[0].maxHp * 0.2;
   for (let i = 0; i < 160; i++) mirrored.tick(1 / 60);
   check("shade2 stands in two places", mirrored.state.hazards.some((h) => h.kind === "twin"));
+  check("shade2 twin also fires damaging shots", mirrored.state.bullets.filter((b) => b.dmg > 0).length >= 8);
 }
 {
   const c = createCombat({
