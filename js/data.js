@@ -762,6 +762,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 
 export const PATCHES = [
   {
+    id: "2026-12-18-room-code",
+    date: "2026.12.18",
+    title: "入室コード",
+    items: [
+      "部屋コードの欄を押しても、すぐには入室しない。4文字入れてから入室する。",
+    ],
+  },
+  {
     id: "2026-12-18-party-down",
     date: "2026.12.18",
     title: "仲間の体力",

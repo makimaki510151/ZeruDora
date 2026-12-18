@@ -1715,9 +1715,13 @@ const ACT = {
     e.preventDefault();
     persistName();
     const code = (document.querySelector("#room-code")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    S.prefill = code;
     if (code.length < 4) {
       S.banner = "コードは4文字。";
       paint();
+      const input = document.querySelector("#room-code");
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
       return;
     }
     openRoom(code, false);
@@ -1907,7 +1911,7 @@ const ACT = {
 
 document.body.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
-  if (!el || !app.contains(el)) return;
+  if (!el || !app.contains(el) || el.tagName === "FORM") return;
   unlock();
   const fn = ACT[el.dataset.act];
   if (fn) fn(el, e);
