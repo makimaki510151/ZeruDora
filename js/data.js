@@ -674,7 +674,8 @@ ENEMIES.shade1 = {
   phases: [
     { until: 0.66, pattern: "echo" },
     { until: 0.33, pattern: "throne" },
-    { until: -1, pattern: "coronation" },
+    { until: 0.05, pattern: "coronation" },
+    { until: -1, pattern: "ruin" },
   ],
 };
 
@@ -690,7 +691,8 @@ ENEMIES.shade2 = {
   phases: [
     { until: 0.66, pattern: "gaze" },
     { until: 0.33, pattern: "well" },
-    { until: -1, pattern: "twin" },
+    { until: 0.05, pattern: "twin" },
+    { until: -1, pattern: "frenzy" },
   ],
 };
 
@@ -706,7 +708,8 @@ ENEMIES.shade3 = {
   phases: [
     { until: 0.66, pattern: "undertow" },
     { until: 0.33, pattern: "dive" },
-    { until: -1, pattern: "whirl" },
+    { until: 0.05, pattern: "whirl" },
+    { until: -1, pattern: "thrash" },
   ],
 };
 
@@ -761,6 +764,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-18-last-gift",
+    date: "2026.12.18",
+    title: "悪あがきと褒美",
+    items: [
+      "深層の影は、残りが5%を切ると暴れる。",
+      "深層の影を倒すと、持ち物と装備から一つが選ばれ、その耐性を一つ75%にできる。",
+    ],
+  },
   {
     id: "2026-12-18-shade2-pad",
     date: "2026.12.18",

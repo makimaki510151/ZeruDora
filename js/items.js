@@ -164,6 +164,26 @@ export function movePercent(spd) {
   return 100 + spd * 12;
 }
 
+export function giftCandidates(equip, stash) {
+  const list = [];
+  for (const slot of SLOTS) {
+    const item = equip?.[slot];
+    if (item?.effects?.some((e) => e.k === "res" && e.v < 75)) list.push({ where: "equip", slot, item });
+  }
+  (stash || []).forEach((item, index) => {
+    if (item?.effects?.some((e) => e.k === "res" && e.v < 75)) list.push({ where: "stash", index, item });
+  });
+  return list;
+}
+
+export function raiseResistLine(item, index) {
+  const ef = item?.effects?.[index];
+  if (!ef || ef.k !== "res" || ef.v >= 75) return null;
+  const before = ef.v;
+  ef.v = 75;
+  return { id: ef.id, before, v: ef.v };
+}
+
 export function grindItem(item, rng) {
   if (!item) return null;
   const resists = item.effects.filter((e) => e.k === "res");

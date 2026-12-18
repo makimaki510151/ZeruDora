@@ -18,8 +18,10 @@ import {
   computeStats,
   effectText,
   emptyEquip,
+  giftCandidates,
   grindItem,
   movePercent,
+  raiseResistLine,
   publicStats,
   rollItem,
   skillInfo,
@@ -185,6 +187,7 @@ function onEnterPhase() {
   S.lootIndex = 0;
   S.lootLock = false;
   S.personal = null;
+  S.bossGift = null;
   S.ending = false;
   S.paused = false;
   S.askAbort = false;
@@ -205,6 +208,32 @@ function noteClear() {
   S.profile.clears += 1;
   S.profile.lastClearSeed = S.run.seed;
   save(S.profile);
+}
+
+function ensureBossGift() {
+  if (S.bossGift || S.run?.phase !== "bossdone") return;
+  const pool = giftCandidates(S.profile.equip, S.profile.stash);
+  if (!pool.length) {
+    S.bossGift = { empty: true };
+    return;
+  }
+  const rng = mulberry32(hashStr(`${S.run.seed}:gift:${S.run.bossId}:${selfId()}`));
+  const chosen = pool[Math.floor(rng() * pool.length)];
+  S.bossGift = {
+    where: chosen.where,
+    slot: chosen.slot || null,
+    index: chosen.index ?? null,
+    uid: chosen.item.uid,
+    done: false,
+  };
+}
+
+function bossGiftItem() {
+  const gift = S.bossGift;
+  if (!gift || gift.empty || gift.done) return null;
+  const item = gift.where === "equip" ? S.profile.equip?.[gift.slot] : S.profile.stash?.[gift.index];
+  if (!item || item.uid !== gift.uid) return null;
+  return item;
 }
 
 function noteBoss() {
@@ -1299,7 +1328,8 @@ const VIEWS = {
         <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。同じ効果は一つの装備に2つ、または3つ重なることがある。攻撃の変化はアクセに一つだけ付く。</li>
         <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>
         <li>階層は5つ。4階層を抜けると、5階層は宝箱だけの宝物庫で、踏破になる。倒れるとその階層の入口に戻る。装備は残る。</li>
-        <li>深層の影は三体で、戦い方そのものが別々だ。光っているあいだはまだ傷つかない。ダメージのない厚い弾でも変調が付く。暗闇は、自分の周りだけが見え、外側はまったく見えなくなる。</li>
+        <li>深層の影は三体で、戦い方そのものが別々だ。光っているあいだはまだ傷つかない。ダメージのない厚い弾でも変調が付く。暗闇は、自分の周りだけが見え、外側はまったく見えなくなる。残りがわずかになると、動きが荒くなる。</li>
+        <li>深層の影を倒すと、持ち物と装備から一つが選ばれる。その装備についている耐性を、一つだけ75%にできる。</li>
         <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に攻撃を当てると復活ゲージが貯まる。倒れるほど、その人のゲージは長くなる。</li>
       </ul></div>
       <div class="sheet-actions"><button class="primary" type="button" data-act="back-title">戻る</button></div>
@@ -1541,10 +1571,39 @@ const VIEWS = {
   bossresult() {
     const win = S.run.phase === "bossdone";
     const boss = getBoss(S.run.bossId);
+    if (!win) {
+      return `<section class="sheet center-sheet">
+        <h2>戻された</h2>
+        <p class="lead">まだ、届いていない。受けた変調は体験録に残る。</p>
+        <button class="primary" type="button" data-act="ack">拠点へ</button>
+      </section>`;
+    }
+    ensureBossGift();
+    const gift = S.bossGift;
+    const item = bossGiftItem();
+    let body = `<p class="lead">${esc(boss?.name || "影")}は砕け、説明を残さなかった。</p>`;
+    let actions = `<button class="primary" type="button" data-act="ack">拠点へ</button>`;
+    if (gift?.done) {
+      body += `<p>${esc(gift.text)}</p>`;
+    } else if (!item) {
+      body += `<p>引き上げられる耐性は、持ち物にも装備にもなかった。</p>`;
+    } else {
+      const where = gift.where === "equip" ? `装備の${SLOT_LABEL[gift.slot]}` : "持ち物";
+      const choices = item.effects
+        .map((ef, i) => {
+          if (ef.k !== "res" || ef.v >= 75) return "";
+          const name = DEBUFF_BY_ID[ef.id]?.name || ef.id;
+          return `<button class="gift-res" type="button" data-act="raise-res" data-i="${i}">${debuffMark(ef.id)}<span>${esc(name)}耐性を75%にする（今 ${ef.v}%）</span></button>`;
+        })
+        .join("");
+      body += `<p>褒美が一つ選ばれた。${esc(where)}の耐性を、一つだけ75%にできる。</p>
+        <article class="item"><p class="kicker">${esc(where)}</p><div class="gear-name">${slotBadge(item.slot)}<h3>${esc(item.name)}</h3></div><ul class="gear-fx">${effectItems(item)}</ul></article>`;
+      actions = `<div class="row">${choices}</div>`;
+    }
     return `<section class="sheet center-sheet">
-      <h2>${win ? "影が沈んだ" : "戻された"}</h2>
-      <p class="lead">${win ? `${esc(boss?.name || "影")}は砕け、説明を残さなかった。` : "まだ、届いていない。受けた変調は体験録に残る。"}</p>
-      <button class="primary" type="button" data-act="ack">拠点へ</button>
+      <h2>影が沈んだ</h2>
+      ${body}
+      <div class="row sheet-actions">${actions}</div>
     </section>`;
   },
 };
@@ -1885,6 +1944,19 @@ const ACT = {
   "skip-loot"() {
     if (S.lootLock) return;
     finishCurrentLoot();
+  },
+  "raise-res"(b) {
+    const item = bossGiftItem();
+    if (!item) return;
+    const result = raiseResistLine(item, Number(b.dataset.i));
+    if (!result) return;
+    save(S.profile);
+    publishPresence();
+    const name = DEBUFF_BY_ID[result.id]?.name || result.id;
+    S.bossGift.done = true;
+    S.bossGift.text = `${item.name}の${name}耐性を75%にした。`;
+    sfx.click();
+    paint();
   },
   grind() {
     const rng = mulberry32(hashStr(`${S.run.seed}:grind:${S.run.nonce}:${selfId()}`));

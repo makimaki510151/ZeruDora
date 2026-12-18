@@ -84,6 +84,7 @@ button, .join button {
   border-radius: 999px;
 }
 button.primary { background: var(--brass); color: #21180f; border-color: var(--brass); }
+button.gift-res { display: inline-flex; align-items: center; gap: 6px; }
 button.danger { background: var(--cinnabar); border-color: var(--cinnabar); color: #fff8f2; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--brass-2); outline-offset: 2px; }
