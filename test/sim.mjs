@@ -749,6 +749,26 @@ const loner = solo.state.players[0];
 solo.state.bullets.push({ x: loner.x, y: loner.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
 solo.tick(1 / 60);
 check("solo knockout has no revive gauge", loner.dead && loner.hp === 0 && loner.down === 0);
+{
+  const wipe = quietFight([
+    { id: "a", name: "a", color: "#c4493a", stats: fresh, hp: fresh.maxHp },
+    { id: "b", name: "b", color: "#1f7a68", stats: fresh, hp: fresh.maxHp },
+  ]);
+  for (const p of wipe.state.players) {
+    wipe.state.bullets.push({ x: p.x, y: p.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
+  }
+  wipe.tick(1 / 60);
+  check("full party wipe ends at once", wipe.state.result === "lose" && wipe.state.players.every((p) => p.dead && p.down === 0));
+  const hold = quietFight([
+    { id: "a", name: "a", color: "#c4493a", stats: fresh, hp: fresh.maxHp },
+    { id: "b", name: "b", color: "#1f7a68", stats: fresh, hp: fresh.maxHp },
+  ]);
+  const up = hold.state.players[0];
+  const fallen = hold.state.players[1];
+  hold.state.bullets.push({ x: fallen.x, y: fallen.y, vx: 0, vy: 0, r: 20, dmg: 400, life: 1, debuff: null, power: 0 });
+  hold.tick(1 / 60);
+  check("one ally still standing keeps the fight", hold.state.result == null && up.hp > 0 && fallen.hp === 0 && !fallen.dead);
+}
 
 if (failed) {
   console.error(failed, "failed");

@@ -762,6 +762,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 
 export const PATCHES = [
   {
+    id: "2026-12-18-party-down",
+    date: "2026.12.18",
+    title: "仲間の体力",
+    items: [
+      "立っている人が一人もいなくなったら、その場で敗北になる。復活を待っているあいだは、戦いは終わらない。",
+      "仲間の体力も、姿の満ち方と周りの環で分かる。",
+    ],
+  },
+  {
     id: "2026-12-18-boss-surprise",
     date: "2026.12.18",
     title: "深層の影",
