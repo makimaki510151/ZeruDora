@@ -235,14 +235,14 @@ export const SKILLS = {
   pair: {
     id: "pair",
     name: "双発",
-    blurb: "前と後ろへ同時に撃つ。背中側の敵も削れる。",
-    cd: 0.5,
-    speed: 460,
-    dmg: 0.48,
+    blurb: "照準を軸に、十字へ同時に撃つ。前後左右の敵を削る。",
+    cd: 0.46,
+    speed: 480,
+    dmg: 0.72,
     pellets: 1,
     spread: 0,
-    size: 5,
-    back: true,
+    size: 5.5,
+    cross: true,
   },
   bounce: {
     id: "bounce",
@@ -272,10 +272,10 @@ export const SKILLS = {
   spiral: {
     id: "spiral",
     name: "渦糸",
-    blurb: "弾が渦を巻きながら外へ進む。直線では届かない位置を撫でる。",
+    blurb: "弾が渦を巻きながら外へ進む。当たりは細いが、当たったときは重い。",
     cd: 0.4,
     speed: 340,
-    dmg: 0.55,
+    dmg: 1.35,
     pellets: 1,
     spread: 0,
     size: 5,
@@ -761,6 +761,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-18-pair-spiral",
+    date: "2026.12.18",
+    title: "渦糸と双発",
+    items: [
+      "渦糸は当たりが細いぶん、当たったときの威力を上げた。",
+      "双発は、照準を軸にした十字へ飛ぶ。",
+    ],
+  },
   {
     id: "2026-12-18-shade2-pad",
     date: "2026.12.18",

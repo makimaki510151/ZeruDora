@@ -462,6 +462,30 @@ function orbitFocus(blades) {
   const shot = shotc.state.shots[0];
   check("shots leave from the player along the aim", !!shot && Math.hypot(shot.x - shooter.x, shot.y - shooter.y) < 12 && shot.vy > 0 && Math.abs(shot.vx) < 20);
 }
+{
+  check("spiral hits harder than a straight shot", SKILLS.spiral.dmg > SKILLS.basic.dmg);
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, atk: 10, skill: "pair" }, hp: 100 }],
+    spec: { name: "的", enemies: [{ name: "横", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 40, hitR: 22, guns: [] }] },
+    seed: 5,
+  });
+  const p = c.state.players[0];
+  p.x = 0;
+  p.y = 0;
+  c.state.enemies[0].ang = Math.PI / 2;
+  c.setInput("p", { mx: 0, my: 0, aim: 0, fire: true });
+  c.tick(1 / 60);
+  const shots = c.state.shots;
+  const angs = shots.map((s) => Math.atan2(s.vy, s.vx)).sort((a, b) => a - b);
+  const gaps = angs.slice(1).map((a, i) => a - angs[i]);
+  gaps.push(angs[0] + Math.PI * 2 - angs[angs.length - 1]);
+  check("pair fires four ways", shots.length === 4 && gaps.every((g) => Math.abs(g - Math.PI / 2) < 0.08));
+  for (let i = 0; i < 90; i++) {
+    c.setInput("p", { mx: 0, my: 0, aim: 0, fire: true });
+    c.tick(1 / 60);
+  }
+  check("pair cross reaches the enemy beside the aim", c.state.enemies[0].hp < 4990);
+}
 
 {
   const names = ["pair", "bounce", "return", "spiral", "wave", "split", "chain", "slow", "mine", "ward"];
