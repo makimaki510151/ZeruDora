@@ -1530,7 +1530,15 @@ export function createCombat({ players, spec, seed, trap }) {
 
     const party = state.players.filter((p) => !p.left);
     if (state.enemies.every((e) => e.hp <= 0)) state.result = "win";
-    else if (party.length && party.every((p) => p.dead || (p.hp <= 0 && p.down <= 0))) state.result = "lose";
+    else if (party.length && !party.some((p) => !p.dead && p.hp > 0)) {
+      for (const p of party) {
+        if (p.hp <= 0) {
+          p.dead = true;
+          p.down = 0;
+        }
+      }
+      state.result = "lose";
+    }
   }
 
   function view() {

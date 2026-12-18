@@ -349,8 +349,9 @@ function drawPlayer(ctx, p, radius, self) {
   if (p.dead || p.left) ctx.globalAlpha = 0.35;
   if (reviving) {
     drawGauge(ctx, radius, ratio, "#3ecfb4", "#3ecfb4");
-  } else if (self && p.hp > 0) {
-    drawGauge(ctx, radius, ratio, ratio > 0.35 ? p.color : "#c4493a", ratio > 0.35 ? "#e6d3a4" : "#c4493a");
+  } else if (p.hp > 0 && !p.dead && !p.left) {
+    const low = ratio <= 0.35;
+    drawGauge(ctx, radius, ratio, low ? "#c4493a" : p.color, low ? "#c4493a" : self ? "#e6d3a4" : p.color);
   } else {
     const bodyR = p.hp > 0 ? radius : 8;
     ctx.fillStyle = p.hp > 0 ? p.color : "#6b645b";
