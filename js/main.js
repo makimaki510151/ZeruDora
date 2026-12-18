@@ -2,6 +2,7 @@ import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, debuffMark, getBoss, realizeFig
 import { FLOOR_NAME, FLOOR_STEPS, EVENT_COPY, choiceAt, generateDungeon, hoardChests } from "./dungeon.js";
 import {
   ARENA,
+  applyArenaForces,
   bodyRadius,
   combatMeta,
   createCombat,
@@ -604,7 +605,10 @@ function predict(view, input, dt) {
   S.ghost.stats = normalizeStats(computeStats(S.profile.equip));
   S.ghost.hp = me.hp;
   S.ghost.dead = me.dead || me.hp <= 0;
-  if (!S.paused) stepBody(S.ghost, input, dt);
+  if (!S.paused) {
+    stepBody(S.ghost, input, dt);
+    applyArenaForces(S.ghost, view.drift, view.hazards, dt);
+  }
 }
 
 function drawFrame(view, input) {
@@ -1278,7 +1282,7 @@ const VIEWS = {
         <li>攻撃力は腕、体力は体、移動速度は足、攻撃の変化はアクセだけ。デバフ耐性は、種類ごとに決まっている三部位にしか付かない。同じ効果は一つの装備に2つ、または3つ重なることがある。攻撃の変化はアクセに一つだけ付く。</li>
         <li>被弾はそのまま痛い。強いデバフは、耐性を積まないとまず勝てない。耐性は100%まで積める。</li>
         <li>階層は5つ。4階層を抜けると、5階層は宝箱だけの宝物庫で、踏破になる。倒れるとその階層の入口に戻る。装備は残る。</li>
-        <li>深層の影は三体で、動きも弾も床の仕掛けも別々だ。光っているあいだはまだ傷つかない。ダメージのない厚い弾でも変調が付く。暗闇は、自分の周りだけが見え、外側はまったく見えなくなる。</li>
+        <li>深層の影は三体で、戦い方そのものが別々だ。光っているあいだはまだ傷つかない。ダメージのない厚い弾でも変調が付く。暗闇は、自分の周りだけが見え、外側はまったく見えなくなる。</li>
         <li>マルチは投票で進路を決める。宝箱は全員に同じ品が出て、装備する・しまう・手放すは各自で選ぶ。倒れた仲間に攻撃を当てると復活ゲージが貯まる。倒れるほど、その人のゲージは長くなる。</li>
       </ul></div>
       <div class="sheet-actions"><button class="primary" type="button" data-act="back-title">戻る</button></div>

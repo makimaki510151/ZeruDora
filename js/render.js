@@ -68,6 +68,52 @@ function drawHazard(ctx, h, t) {
     ctx.arc(x, y, 330, h.ang - h.half, h.ang + h.half);
     ctx.closePath();
     ctx.fill();
+  } else if (h.kind === "spoke") {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, ARENA.r - 2, h.ang - h.half, h.ang + h.half);
+    ctx.closePath();
+    ctx.fill();
+  } else if (h.kind === "throne") {
+    const [x, y] = world(h.x, h.y);
+    ctx.beginPath();
+    ctx.arc(x, y, h.r || 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#f7ecd4";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, (h.r || 34) + 10, -0.5, 0.8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, (h.r || 34) + 10, 1.7, 3.0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, (h.r || 34) + 10, 3.9, 5.2);
+    ctx.stroke();
+  } else if (h.kind === "gaze") {
+    const [x, y] = world(h.x, h.y);
+    const len = h.r || ARENA.r;
+    ctx.globalAlpha = warning ? 0.9 : 0.4;
+    ctx.strokeStyle = "#f6e7ff";
+    ctx.lineWidth = warning ? 4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(h.ang) * len, y + Math.sin(h.ang) * len);
+    ctx.stroke();
+    ctx.fillStyle = "#f6e7ff";
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(h.ang) * (ARENA.r - 8), y + Math.sin(h.ang) * (ARENA.r - 8), 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (h.kind === "twin") {
+    const [x, y] = world(h.x, h.y);
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = h.color || "#d7c7ef";
+    ctx.fillRect(x - 14, y - 28, 28, 56);
+    ctx.strokeStyle = "#f7ecd4";
+    ctx.strokeRect(x - 14, y - 28, 28, 56);
+    ctx.fillRect(x - 20, y - 32, 40, 8);
+    ctx.fillRect(x - 20, y + 24, 40, 8);
   }
   ctx.restore();
 }
@@ -128,6 +174,7 @@ function drawEnemy(ctx, e) {
   ctx.save();
   ctx.translate(x, y);
   if (e.dead) ctx.globalAlpha = 0.35;
+  else if (e.inside) ctx.globalAlpha = 0.72;
   if (e.flash) {
     ctx.strokeStyle = "#fff4d2";
     ctx.lineWidth = 3;
@@ -223,13 +270,20 @@ function drawEnemy(ctx, e) {
     ctx.fillRect(-20, -32, 40, 8);
     ctx.fillRect(-20, 24, 40, 8);
   } else if (e.shape === "tide") {
+    if (e.inside) {
+      ctx.globalAlpha = 0.34;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 34, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+    }
     ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.arc(0, 0, e.inside ? 18 : 26, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#f7ecd4";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.arc(0, 0, e.inside ? 18 : 26, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(-18, 4);
@@ -388,9 +442,9 @@ export function draw(ctx, view, opt = {}) {
   ctx.beginPath();
   ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
   ctx.clip();
-  for (const h of view.hazards || []) if (h.kind !== "mark") drawHazard(ctx, h, view.t);
+  for (const h of view.hazards || []) if (h.kind !== "mark" && h.kind !== "twin") drawHazard(ctx, h, view.t);
   ctx.restore();
-  for (const h of view.hazards || []) if (h.kind === "mark") drawHazard(ctx, h, view.t);
+  for (const h of view.hazards || []) if (h.kind === "mark" || h.kind === "twin") drawHazard(ctx, h, view.t);
 
   for (const laser of view.lasers || []) {
     const [x, y] = world(laser.x, laser.y);

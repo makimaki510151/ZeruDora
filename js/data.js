@@ -672,9 +672,9 @@ ENEMIES.shade1 = {
   hitR: 36,
   script: "shade1",
   phases: [
-    { until: 0.66, pattern: "bands" },
-    { until: 0.33, pattern: "gap" },
-    { until: -1, pattern: "pulse" },
+    { until: 0.66, pattern: "echo" },
+    { until: 0.33, pattern: "throne" },
+    { until: -1, pattern: "coronation" },
   ],
 };
 
@@ -688,9 +688,9 @@ ENEMIES.shade2 = {
   hitR: 34,
   script: "shade2",
   phases: [
-    { until: 0.66, pattern: "seals" },
-    { until: 0.33, pattern: "brand" },
-    { until: -1, pattern: "blink" },
+    { until: 0.66, pattern: "gaze" },
+    { until: 0.33, pattern: "well" },
+    { until: -1, pattern: "twin" },
   ],
 };
 
@@ -704,9 +704,9 @@ ENEMIES.shade3 = {
   hitR: 36,
   script: "shade3",
   phases: [
-    { until: 0.66, pattern: "tide" },
-    { until: 0.33, pattern: "ebb" },
-    { until: -1, pattern: "sweep" },
+    { until: 0.66, pattern: "undertow" },
+    { until: 0.33, pattern: "dive" },
+    { until: -1, pattern: "whirl" },
   ],
 };
 
@@ -761,6 +761,15 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-18-boss-surprise",
+    date: "2026.12.18",
+    title: "深層の影",
+    items: [
+      "深層の影の三体は、動きも床も弾の出方も、それぞれ別の戦いになった。",
+      "光っているあいだは、まだ傷が付かない。",
+    ],
+  },
   {
     id: "2026-12-18-stat-marks",
     date: "2026.12.18",
