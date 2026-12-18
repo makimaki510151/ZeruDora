@@ -437,6 +437,34 @@ function orbitFocus(blades) {
   check("bounce comes back", !!shot);
 }
 
+function lineFight(skill) {
+  const c = createCombat({
+    players: [{ id: "p", name: "t", color: "#c4493a", stats: { ...geared, atk: 10, skill }, hp: 100 }],
+    spec: {
+      name: "的",
+      enemies: [
+        { name: "前", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 20, hitR: 18, guns: [] },
+        { name: "奥", shape: "core", color: "#fff", hp: 5000, orbit: 0, gap: 70, hitR: 18, guns: [] },
+      ],
+    },
+    seed: 1,
+  });
+  const p = c.state.players[0];
+  p.x = 0;
+  p.y = 0;
+  for (const e of c.state.enemies) e.ang = 0;
+  for (let i = 0; i < 120; i++) {
+    c.setInput("p", { mx: 0, my: 0, aim: 0, fire: false });
+    c.tick(1 / 60);
+  }
+  return c.state.enemies.map((e) => 5000 - e.hp);
+}
+const pierced = lineFight("pierce");
+const straight = lineFight("basic");
+check("pierce hits the enemy behind", pierced[0] > 40 && pierced[1] > 40);
+check("a normal shot stops on the first enemy", straight[0] > 40 && straight[1] < 1);
+check("one pierce arrow outweighs a straight shot", pierced[0] > straight[0] && pierced[1] > straight[0] * 0.5);
+
 const bombed = skillFight("bomb", 3, (state) => {
   const pos = enemyPos(state.enemies[0]);
   return { mx: 0, my: 0, aim: Math.atan2(pos.y, pos.x), fire: true };
