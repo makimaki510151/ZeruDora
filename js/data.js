@@ -85,6 +85,26 @@ export const DEBUFFS = [
 
 export const DEBUFF_BY_ID = Object.fromEntries(DEBUFFS.map((d) => [d.id, d]));
 
+const MARK_BODY = {
+  poison: `<path fill="currentColor" d="M8 1.1C8 1.1 13.1 6.8 13.1 10.1a5.1 5.1 0 1 1-10.2 0C2.9 6.8 8 1.1 8 1.1Z"/>`,
+  freeze: `<path fill="currentColor" d="M8 .8 9.7 6.3 15.2 8 9.7 9.7 8 15.2 6.3 9.7.8 8 6.3 6.3Z"/>`,
+  burn: `<path fill="currentColor" d="M8.1.7c0 0 5.5 4.8 5.5 8.7 0 3.2-2.4 5.6-5.5 5.6S2.6 12.6 2.6 9.4C2.6 6.7 4.6 6 6 7.5 6 4.6 7 2.4 8.1.7Z"/>`,
+  blind: `<path fill="currentColor" d="M11.4 2.1a6.3 6.3 0 1 0 0 11.8 5.1 5.1 0 1 1 0-11.8Z"/>`,
+  seal: `<path fill="currentColor" fill-rule="evenodd" d="M3 1.7h10a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 13.2V3.2A1.5 1.5 0 0 1 3 1.7Zm5 3.1a3.2 3.2 0 1 0 .02 0Z"/>`,
+  vulnerable: `<path fill="currentColor" d="M8 1.1 14.7 14.6H9.2L8 11.2 6.8 14.6H1.3Z"/>`,
+  pressure: `<rect x="1.6" y="1.7" width="12.8" height="2.7" rx="0.8" fill="currentColor"/><ellipse cx="8" cy="11.3" rx="5.3" ry="2.8" fill="currentColor"/>`,
+  confuse: `<polygon points="1.1,8 6.6,4.2 6.6,11.8" fill="currentColor"/><polygon points="14.9,8 9.4,4.2 9.4,11.8" fill="currentColor"/>`,
+  bleed: `<path fill="currentColor" d="M6 1.2C6 1.2 10.6 6 10.6 8.7A4.6 4.6 0 1 1 1.4 8.7C1.4 6 6 1.2 6 1.2Z"/><path fill="currentColor" d="M12.2 8.8c0 0 2.6 2.4 2.6 3.8a2.6 2.6 0 1 1-5.2 0c0-1.4 2.6-3.8 2.6-3.8Z"/>`,
+  curse: `<circle cx="5.8" cy="8" r="3.7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10.4" cy="8" r="3.7" fill="none" stroke="currentColor" stroke-width="1.7"/>`,
+};
+
+export function debuffMark(id) {
+  const body = MARK_BODY[id];
+  const color = DEBUFF_BY_ID[id]?.color;
+  if (!body || !color) return "";
+  return `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true" style="color:${color}">${body}</svg>`;
+}
+
 export const SKILLS = {
   basic: {
     id: "basic",
@@ -720,6 +740,14 @@ export function realizeFight(fight, floor, party, weaken = 1) {
 }
 
 export const PATCHES = [
+  {
+    id: "2026-12-18-marks",
+    date: "2026.12.18",
+    title: "耐性の印",
+    items: [
+      "十種の耐性に、色のついた印を付けた。ステータス、装備、持ち物、比較の行に、名前と並ぶ。",
+    ],
+  },
   {
     id: "2026-12-17-pierce",
     date: "2026.12.17",

@@ -1,4 +1,4 @@
-import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, getBoss, realizeFight } from "./data.js";
+import { BOSSES, DEBUFFS, DEBUFF_BY_ID, PATCHES, debuffMark, getBoss, realizeFight } from "./data.js";
 import { FLOOR_NAME, FLOOR_STEPS, EVENT_COPY, choiceAt, generateDungeon, hoardChests } from "./dungeon.js";
 import {
   ARENA,
@@ -672,7 +672,7 @@ function updateHud(view) {
     ? Object.entries(me.debuffs)
         .map(([id, v]) => {
           const d = DEBUFF_BY_ID[id];
-          return `<span class="debuff" style="--c:${d?.color || "#fff"}">${esc(d?.name || id)} ${Math.ceil(v.time)}s</span>`;
+          return `<span class="debuff" style="--c:${d?.color || "#fff"}">${debuffMark(id)}<span>${esc(d?.name || id)} ${Math.ceil(v.time)}s</span></span>`;
         })
         .join("")
     : "";
@@ -1350,7 +1350,7 @@ const VIEWS = {
               <li>攻撃 <b>${esc(skillInfo(stats.skill).name)}</b><small>${esc(skillInfo(stats.skill).blurb)}</small></li>
             </ul>
             <ul class="resists">
-              ${DEBUFFS.map((d) => `<li style="--c:${d.color}"><span>${d.name}</span><div class="track"><div style="width:${stats.res[d.id]}%"></div></div><em>${stats.res[d.id]}%</em></li>`).join("")}
+              ${DEBUFFS.map((d) => `<li style="--c:${d.color}"><span class="mark-label">${debuffMark(d.id)}<span>${esc(d.name)}</span></span><div class="track"><div style="width:${stats.res[d.id]}%"></div></div><em>${stats.res[d.id]}%</em></li>`).join("")}
             </ul>
             <p class="fine">踏破 ${S.profile.clears} 回。耐性は100%で頭打ち。</p>
           </div>
@@ -1387,7 +1387,7 @@ const VIEWS = {
       <div class="sheet-scroll codex">
         ${DEBUFFS.map((d) => {
           const known = S.profile.codex[d.id];
-          return `<article><h3 style="color:${d.color}">${known ? esc(d.name) : "？？？"}</h3><p>${known ? esc(d.text) : "まだ受けていない。"}</p></article>`;
+          return `<article><h3 style="color:${d.color}">${known ? `${debuffMark(d.id)}<span>${esc(d.name)}</span>` : "？？？"}</h3><p>${known ? esc(d.text) : "まだ受けていない。"}</p></article>`;
         }).join("")}
       </div>
       <div class="sheet-actions"><button type="button" data-act="to-hub">戻る</button></div>
@@ -1548,8 +1548,21 @@ function storyCopy(kind) {
   return { title: "出来事", body: "" };
 }
 
+function resistLabel(debuff, tail = "") {
+  return `<span class="mark-label">${debuffMark(debuff.id)}<span>${esc(debuff.name)}${tail}</span></span>`;
+}
+
 function effectItems(item) {
-  return item.effects.map((ef) => `<li>${esc(effectText(ef))}</li>`).join("");
+  return item.effects
+    .map((ef) => {
+      if (ef.k === "res") {
+        const debuff = DEBUFF_BY_ID[ef.id];
+        const name = debuff?.name || ef.id;
+        return `<li>${debuff ? debuffMark(debuff.id) : ""}<span>${esc(name)}耐性 +${ef.v}%</span></li>`;
+      }
+      return `<li>${esc(effectText(ef))}</li>`;
+    })
+    .join("");
 }
 
 function slotBadge(slot) {
@@ -1619,12 +1632,13 @@ function offerHtml(item) {
     ["体力", String(before.maxHp), String(after.maxHp)],
     ["移動速度", `${movePercent(before.spd)}%`, `${movePercent(after.spd)}%`],
     ["攻撃", skillInfo(before.skill).name, skillInfo(after.skill).name],
-    ...DEBUFFS.map((d) => [`${d.name}耐性`, `${before.res[d.id]}%`, `${after.res[d.id]}%`]),
+    ...DEBUFFS.map((d) => [resistLabel(d, "耐性"), `${before.res[d.id]}%`, `${after.res[d.id]}%`, true]),
   ];
   const board = rows
-    .map(([label, now, next]) => {
+    .map(([label, now, next, html]) => {
       const changed = now !== next;
-      return `<div class="statrow${changed ? " changed" : ""}"><span>${esc(label)}</span><b>${esc(now)}</b><b>${esc(next)}</b></div>`;
+      const name = html ? label : esc(label);
+      return `<div class="statrow${changed ? " changed" : ""}"><span>${name}</span><b>${esc(now)}</b><b>${esc(next)}</b></div>`;
     })
     .join("");
   return `<div class="loot-layout">
